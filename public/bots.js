@@ -2161,23 +2161,25 @@ function fillsTable(fills, fresh, footer = "") {
   const trig = !fills.some((f) => B58.test(f.source?.wallet ?? "")) && fills.some((f) => f.source?.detail || f.source?.wallet);
   return `<div class="b-tbl b-fills"><div class="b-th"><span>Time</span><span>Side</span><span>Token</span><span class="b-n">Amount</span><span class="b-n">Price</span>${trig ? `<span title="What fired the trade">Trigger</span>` : `<span title="Followed wallet">Wallet</span>`}<span class="b-n">PnL</span></div>${fills.map((f, i) => fillRow(f, fresh?.has(f.id))).join("")}${footer}</div>`;
 }
-/** a trigger's text for a narrow cell: "schedule: every 1d" → "every 1d", cut at a word */
-const trigShort = (d) => { const t = agentWords(d).replace(/^\s*(trigger|schedule|price|confluence|new token|lp event)\s*[:·-]\s*/i, "").trim(); return t.length > 28 ? `${t.slice(0, 27).replace(/\s+\S*$/, "")}…` : t; };
+/** the whole trigger for the fills table (the cell cuts it when the screen is narrow) */
+const trigFull = (d) => agentWords(d).replace(/^\s*(trigger|schedule|price|confluence|new token|lp event)\s*[:·-]\s*/i, "").trim();
 function fillRow(f, fresh) {
   const sk = f.status === "skipped", src = f.source ?? {}, sell = f.side === "sell";
   const lag = (toMs(f.ts) ?? 0) - (toMs(src.ts) ?? Infinity), w = when(f.ts);
-  const lagTxt = lag >= 0 && lag < 3_600_000 ? `+${lag < 10_000 ? (lag / 1000).toFixed(1) : Math.round(lag / 1000)}s` : null;
+  // the reaction time only means something after a followed wallet's trade
+  const lagTxt = B58.test(src.wallet ?? "") && lag >= 0 && lag < 3_600_000 ? `+${lag < 10_000 ? (lag / 1000).toFixed(1) : Math.round(lag / 1000)}s` : null;
   const q = f.quote;
   const qt = q ? `Jupiter quote${q.route?.length ? `: ${q.route.join(" › ")}` : ""}${N(q.priceImpactPct) != null ? `, impact ${N(q.priceImpactPct).toFixed(2)}%` : ""}` : "";
-  const pl = sk ? `<span class="b-skl" title="${esc(`Skipped: ${agentWords(f.reason || "a filter")}`)}">${esc(skipShort(f.reason))}</span>` : sell && N(f.pnlUsd) != null ? signed(f.pnlUsd) : "";
+  const pl = sk ? "" : sell && N(f.pnlUsd) != null ? signed(f.pnlUsd) : "";
   return `<div class="b-fr${sk ? " b-sk" : ""}${fresh ? " b-flash" : ""}"${sk ? ` title="${esc(`Skipped: ${agentWords(f.reason || "a filter")}`)}"` : ""}>
     <span class="b-ft"${lagTxt ? ` title="${lagTxt} after the followed wallet's trade"` : ""}>${w.hm}${w.day ? `<small class="b-day">${w.day}</small>` : lagTxt ? `<small>${lagTxt}</small>` : ""}</span>
     <span class="b-side ${sell ? "sell" : "buy"}">${sell ? "SELL" : "BUY"}</span>
     <span class="b-tok"><span class="b-side m ${sell ? "sell" : "buy"}" aria-hidden="true">${sell ? "SELL" : "BUY"}</span>${tokLogo(f.symbol ?? "?", imgOf(f), "", f.mint)}<span><b>${esc(symOf(f.symbol, f.mint))}</b>${N(f.tokenAmount) ? `<small>${qty(f.tokenAmount)}</small>` : ""}</span></span>
     <span class="b-n b-amt">${usd(f.usd)}</span>
     <span class="b-n b-px"${qt ? ` title="${esc(qt)}"` : ""}>${price(f.priceUsd)}</span>
-    <span class="b-src">${B58.test(src.wallet ?? "") ? `<a href="${SOLSCAN.acct}${encodeURIComponent(src.wallet)}" target="_blank" rel="noopener" title="${esc(src.wallet)}">${esc(short(src.wallet))}</a>` : src.detail ? `<span class="b-trg" title="${esc(agentWords(src.detail))}">${esc(trigShort(src.detail))}</span>` : src.wallet ? `<span class="b-trg">${esc(src.wallet)}</span>` : "—"}${/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(src.tx ?? "") ? `<a class="b-tx" href="${SOLSCAN.tx}${encodeURIComponent(src.tx)}" target="_blank" rel="noopener" title="The followed wallet's transaction" aria-label="The followed wallet's transaction">↗</a>` : ""}</span>
+    <span class="b-src">${B58.test(src.wallet ?? "") ? `<a href="${SOLSCAN.acct}${encodeURIComponent(src.wallet)}" target="_blank" rel="noopener" title="${esc(src.wallet)}">${esc(short(src.wallet))}</a>` : src.detail ? `<span class="b-trg" title="${esc(agentWords(src.detail))}">${esc(trigFull(src.detail))}</span>` : src.wallet ? `<span class="b-trg">${esc(src.wallet)}</span>` : "—"}${/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(src.tx ?? "") ? `<a class="b-tx" href="${SOLSCAN.tx}${encodeURIComponent(src.tx)}" target="_blank" rel="noopener" title="The followed wallet's transaction" aria-label="The followed wallet's transaction">↗</a>` : ""}</span>
     <span class="b-n b-pl ${sk ? "" : cls(sell ? f.pnlUsd : null)}">${pl}</span>
+    ${sk ? `<span class="b-why">${esc(agentWords(f.reason || "a filter"))}</span>` : ""}
   </div>`;
 }
 function paintFills() {
