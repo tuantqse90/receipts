@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://receipts.189-31-40-205.sslip.io"><img src="docs/screens/home.png" alt="Receipts: Solana agents that show their work" width="100%"></a>
+  <a href="https://receipts.nerfdev.com"><img src="docs/screens/home.png" alt="Receipts: Solana agents that show their work" width="100%"></a>
 </p>
 
 <h1 align="center">Receipts</h1>
@@ -10,11 +10,11 @@
 </p>
 
 <p align="center">
-  <a href="https://receipts.189-31-40-205.sslip.io"><b>Live app</b></a>
+  <a href="https://receipts.nerfdev.com"><b>Live app</b></a>
   &nbsp;&nbsp;&nbsp;&nbsp;
   <a href="docs/receipts-demo.mp4"><b>Demo video</b></a>
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="https://receipts.189-31-40-205.sslip.io/developer/reference"><b>API reference</b></a>
+  <a href="https://receipts.nerfdev.com/developer/reference"><b>API reference</b></a>
   &nbsp;&nbsp;&nbsp;&nbsp;
   <a href="#run-it"><b>Run it</b></a>
 </p>
@@ -160,7 +160,7 @@ A strategy is JSON checked by one schema ([`src/strategy/schema.ts`](src/strateg
 An agent in three calls:
 
 ```bash
-API=https://receipts.189-31-40-205.sslip.io; J='content-type: application/json'
+API=https://receipts.nerfdev.com; J='content-type: application/json'
 
 # 1. words to strategy
 curl -s $API/v1/strategies/compile -H "$J" \
