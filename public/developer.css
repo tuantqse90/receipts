@@ -176,3 +176,17 @@ body.devpage { height: auto; min-height: 100%; overflow-y: auto; }
   .dstats b { font-size: 26px; }
 }
 @media (max-width: 520px) { .dplans { grid-template-columns: 1fr; } .dplans div + div { border-left: 0; border-top: 1px solid var(--border); } .dtop nav a[data-nav] { display: none; } }
+
+/* Receipts palette and type: the same tokens as the app (skin.css), which this page does not load. */
+:root, [data-theme="dark"] {
+  --brand: #FFD60A; --ink: #060607;
+  --bg: #060607; --fg: #F6F6F2; --card: #101012; --muted: #18181B; --muted-fg: #8D8D95;
+  --border: #26262B; --border-soft: rgba(255, 255, 255, .06);
+  --primary: var(--brand); --primary-fg: var(--ink);
+  --hi: #2FE07A; --purple: var(--brand); --secondary: #1C1C20; --bad: #FF6557;
+}
+html, body.devpage { background: var(--bg); }
+.dbrand { font-weight: 700; font-size: 19px; letter-spacing: -.035em; }
+.dpitch h1, .dmain h1 { font-weight: 700; letter-spacing: -.045em; text-transform: none; }
+.dmain h1 { font-size: 44px; line-height: 1; }
+.dsec h2, .dmain h2 { letter-spacing: -.03em; }

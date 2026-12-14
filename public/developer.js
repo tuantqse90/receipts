@@ -281,7 +281,7 @@ curl -s ${ORIGIN}/v1/strategies/backtest \\
 
 # 3. start it (paper) and watch it trade
 curl -s ${ORIGIN}/v1/agents \\
-  -H "Authorization: Bearer $CHORD_KEY" \\
+  -H "Authorization: Bearer $RECEIPTS_KEY" \\
   -H 'content-type: application/json' \\
   -d "{\\"type\\":\\"custom\\",\\"params\\":{\\"strategy\\": $(jq .strategy s.json)}}"
 curl -N ${ORIGIN}/v1/agents/feed`;
