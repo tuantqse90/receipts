@@ -65,7 +65,7 @@ export interface StrategyRunnerDeps {
   webhook?: (url: string, body: unknown) => Promise<{ ok: boolean; status: number | null; error?: string }>;
 }
 
-export const TICK_MS = 30_000;
+export const TICK_MS = 60_000; // one price read a minute: the shortest trigger window is a few minutes, and every read is a CoinGecko call
 export const NEW_TOKEN_POLL_MS = 60_000;
 export const LP_POLL_MS = 60_000;
 export const WALLET_REFRESH_MS = 10 * 60_000;
