@@ -154,7 +154,7 @@ function signedOut() {
       ${cfg?.privy ? `<button class="dprimary" id="signin" type="button">Sign in with your Receipts account</button><p class="dfine" id="signinMsg">Email sign-in. No card, no forms.</p>` : `<p class="dfine">Sign-in is not set up on this server; every endpoint still answers with X-Session or X-Payment.</p>`}
       <div class="dfacts">
         <div><b>${cfg?.pay?.unlimited ? "Unlimited" : "Free asks"}</b><span>${cfg?.pay?.unlimited ? "Every ask is free right now, keyed or not" : `${cfg?.pay?.freeAsks ?? 0} per session, then pay per ask`}</span></div>
-        <div><b>No key needed</b><span>Send X-Session, or pay per call with X-Payment: a USDC or ADA transfer, checked on-chain</span></div>
+        <div><b>No key needed</b><span>Send X-Session, or pay per call with X-Payment: a USDC transfer on Solana, checked on-chain</span></div>
         <div><b>Your wallet</b><span>Swaps come back as transactions you sign. We never hold funds</span></div>
       </div>
       <p class="dmore">Just reading? The <a href="/developer/reference" data-nav>API reference</a> needs no account.</p>
@@ -212,7 +212,7 @@ const REF = [
     ["GET", "/v1/suggest?cat=trending", "Suggested questions built from live CoinGecko data. cat: trending, new, solana, agents.", "/v1/suggest?cat=trending"],
     ["GET", "/v1/config", "What this server runs: tools and their sources, chains, payment terms.", "/v1/config"],
     ["GET", "/v1/session", "Free asks and credits left on a session. Header X-Session.", null],
-    ["POST", "/v1/pay", "Redeem a payment for credits. Body { chain: solana | cardano, ref }. Each transaction counts once.", null],
+    ["POST", "/v1/pay", "Redeem a payment for credits. Body { chain: solana, ref }. Each transaction counts once.", null],
   ]],
   ["Market", [
     ["GET", "/v1/market/strip", "SOL and the largest Solana tokens: price, 24 h change and a 7-day line. Data by CoinGecko.", "/v1/market/strip"],

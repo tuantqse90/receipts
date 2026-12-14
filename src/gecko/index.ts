@@ -3,6 +3,7 @@
 // the CoinGecko request they came from, and the step lists one source per request, so every figure can be cited.
 import type { Source, Tool, ToolResult } from "../types";
 import { ToolInputError } from "../types";
+import { openUrl } from "../coingecko";
 import type { ToolMeta } from "../chord/services/ask/registry";
 import * as T from "./tools";
 import { ToolError } from "./trace";
@@ -57,9 +58,10 @@ export const GECKO_SPECS: Spec[] = [
 /** Registry rows (status label, deadline, flags) so the loop treats these like every other family. */
 export const GECKO_META: Record<string, ToolMeta> = Object.fromEntries(GECKO_SPECS.map((s) => [s.name, { group: "coingecko", label: s.label, market: s.market, dyor: s.dyor, timeoutMs: s.timeoutMs }])) as Record<string, ToolMeta>;
 
-/** One entry per request the tool made: kind web, url = the request (the key travels in a header, never here). */
+/** One entry per request the tool made: kind web, url = a link to the same data that opens without a key (the request
+ *  itself goes to the paid host with the key in a header). */
 export const pageSources = (list: { provider: string; endpoint: string; url: string }[] | undefined): Source[] =>
-  (list ?? []).map((s) => ({ kind: "web" as const, id: s.url, url: s.url, label: `${s.provider} · ${s.endpoint}` }));
+  (list ?? []).map((s) => ({ kind: "web" as const, id: s.url, url: openUrl(s.url), label: `${s.provider} · ${s.endpoint}` }));
 
 function summaryOf(spec: Spec, d: any): string {
   const facts = Array.isArray(d?.facts) ? d.facts.length : null, n = d?.sources?.length ?? 0;

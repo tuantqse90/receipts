@@ -76,7 +76,9 @@ describe("gecko tools", () => {
     expect(r.sources[price.src - 1]!.label).toBe("CoinGecko · GET /onchain/networks/{network}/tokens/{address}");
     expect(d.facts.find((f: any) => f.key === "holders").src).not.toBe(price.src);
     expect(r.sources.length).toBe(d.sources.length);
-    expect(r.sources.every((s) => s.kind === "web" && s.id === s.url && !/api[-_]?key/i.test(s.url!))).toBe(true);
+    // id = the request made; url = a link to the same data that opens without a key
+    expect(r.sources.every((s) => s.kind === "web" && !/api[-_]?key/i.test(s.url!) && !s.url!.includes("pro-api.coingecko.com"))).toBe(true);
+    expect(r.sources[price.src - 1]!.url).toMatch(/^https:\/\/api\.geckoterminal\.com\/api\/v2\/networks\/solana\/tokens\//);
     expect(["clean", "watch", "caution", "danger"]).toContain(d.verdict);
     expect(r.summary).toMatch(/facts from \d+ sources/);
   });
