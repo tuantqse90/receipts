@@ -50,7 +50,7 @@ describe("price triggers", () => {
     const c = checkPrice(t, A, 1.15, T0 + 60 * MIN, h);
     expect(c.met).toBe(true);
     expect(c.changePct).toBeCloseTo(15, 6);
-    expect(c.detail).toBe("+15.0 % in 60 min ($1 → $1.15)");
+    expect(c.detail).toBe("+15.0 % in 60 min ($1 to $1.15)");
     // 70 min: the price an hour ago was 1.01 (at 10 min) → +13.9 %: not met
     h.record(A, 1.15, T0 + 70 * MIN);
     expect(checkPrice(t, A, 1.15, T0 + 70 * MIN, h).changePct).toBeCloseTo((1.15 / 1.01 - 1) * 100, 6);

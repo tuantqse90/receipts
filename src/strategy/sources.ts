@@ -129,7 +129,7 @@ export function checkPrice(t: TriggerOf<"price">, mint: string, price: number, n
   if (then == null || !(then > 0)) return { met: false, price, changePct: null, detail: `warming up: needs ${t.windowMin ?? 60} min of prices`, warming: true };
   const pct = (price / then - 1) * 100;
   const met = t.value > 0 ? pct >= t.value - 1e-9 : pct <= t.value + 1e-9; // 1e-9: 1.15 / 1.00 is 14.999… in floating point
-  return { met, price, changePct: pct, detail: `${pct >= 0 ? "+" : ""}${pct.toFixed(1)} % in ${t.windowMin ?? 60} min ($${fmt(then)} → $${fmt(price)})` };
+  return { met, price, changePct: pct, detail: `${pct >= 0 ? "+" : ""}${pct.toFixed(1)} % in ${t.windowMin ?? 60} min ($${fmt(then)} to $${fmt(price)})` };
 }
 const fmt = (n: number) => (n >= 1 ? n.toLocaleString("en-US", { maximumFractionDigits: 4 }) : n.toPrecision(4));
 

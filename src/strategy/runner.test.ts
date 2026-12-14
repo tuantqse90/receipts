@@ -228,7 +228,7 @@ describe("strategy runner", () => {
     expect(calls.every((c) => c.join() === [A, B, C].sort().join())).toBe(true);
     expect(calls).toHaveLength(31);
     const alerts = h.events.filter((e) => e.msg.startsWith("Alert"));
-    expect(alerts.map((e) => e.msg)).toEqual([`Alert: ${A.slice(0, 4)}…${A.slice(-4)}: +10.0 % in 30 min ($1 → $1.1)`]); // at 25 min, once
+    expect(alerts.map((e) => e.msg)).toEqual([`Alert: ${A.slice(0, 4)}…${A.slice(-4)}: +10.0 % in 30 min ($1 to $1.1)`]); // at 25 min, once
     expect(alerts[0].ts).toBe(T0 + 25 * MIN);
     // B reached +15 % at 25 min too (1 + 0.006 × 25 = 1.15); C never moved
     expect(buys).toEqual([["p2", B, T0 + 25 * MIN]]);

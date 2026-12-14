@@ -237,7 +237,7 @@ export function strategySkip(botId: string, k: { ts: number; mint: string; symbo
   const bot = botRow(botId);
   if (!bot) return null;
   const source = strategySource(botId, k.trade?.side ?? "buy", k.mint, { detail: k.trigger, trade: k.trade, ts: k.ts }, k.ts);
-  const f = record({ id: newId(), botId, ts: k.ts, side: source.side, mint: k.mint, symbol: k.symbol ?? source.symbol, usd, tokenAmount: 0, priceUsd: source.priceUsd,
+  const f = record({ id: newId(), botId, ts: k.ts, side: source.side, mint: k.mint, symbol: k.symbol ?? source.symbol ?? knownSymbol(k.mint), usd, tokenAmount: 0, priceUsd: source.priceUsd,
     status: "skipped", reason: k.reason, pnlUsd: null, quote: null, source, mode: bot.mode });
   publishStats(botId);
   return f;

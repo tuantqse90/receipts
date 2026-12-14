@@ -3,7 +3,7 @@
 // and batched): token facts (liquidity, mint / freeze authority) cached 10 min per mint, and paper quotes through the app's own
 // solQuote (identical asks inside 5 s share one quote): fills stay simulated against a real Jupiter route.
 import { solQuote } from "../trade/solana";
-import { tokenPrices as cgPrices } from "../market";
+import { seenSymbol, tokenPrices as cgPrices } from "../market";
 import { KNOWN_MINTS } from "../solana/tokens";
 
 export const SOL_MINT = "So11111111111111111111111111111111111111112";
@@ -79,9 +79,9 @@ export async function tokenInfo(mint: string): Promise<TokenInfo | null> {
   return p;
 }
 
-/** A symbol without a network call: the majors, or what Jupiter already told us. */
+/** A symbol without a network call: the majors, what Jupiter already told us, or what a CoinGecko feed named. */
 export function knownSymbol(mint: string): string | null {
-  return KNOWN_MINTS[mint]?.symbol ?? infoCache.get(mint)?.v?.symbol ?? null;
+  return KNOWN_MINTS[mint]?.symbol ?? infoCache.get(mint)?.v?.symbol ?? seenSymbol(mint);
 }
 
 const PRICE_TTL = 30_000;

@@ -64,6 +64,8 @@ function remember(rows: PoolRow[], source: CgSource): void {
   if (seen.size > 2000) { const cut = Date.now() - SEEN_MS; for (const [k, v] of seen) if (v.at < cut) seen.delete(k); }
   for (const row of rows) if (!seen.has(row.mint) || seen.get(row.mint)!.at < source.at) seen.set(row.mint, { row, source, at: source.at });
 }
+/** The symbol of a token a feed or a pool lookup named, without a call (null when none did). */
+export function seenSymbol(mint: string): string | null { return seen.get(mint)?.row.symbol ?? null; }
 /** Tests only. */
 export function resetMarket(): void { seen.clear(); }
 
