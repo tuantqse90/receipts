@@ -312,6 +312,10 @@ const synth = (label: string, mint: string, symbol: string | null, ts: number, p
 export async function backtestStrategy(strategy: unknown, days: unknown, deps: Partial<StrategyBacktestDeps> = {}): Promise<StrategyBacktest> {
   const d = { ...defaults(), ...deps };
   const s = parseStrategy(strategy);
+  // Candles: CoinGecko first when the replay follows a few named or trending tokens (price, schedule). A replay that walks
+  // dozens of tokens off the wallet tape or the new-token board reads the tape's own candles: one CoinGecko lookup per token
+  // would cost two calls each, every hour, for every template headline.
+  if (!deps.candles && s.trigger.type !== "price" && s.trigger.type !== "schedule") d.candles = (m, tf, l) => chordCandles(m, tf, l);
   const nDays = Number(days);
   if (nDays !== 1 && nDays !== 3 && nDays !== 7) throw new StrategyInputError(["Backtest › days: must be 1, 3 or 7"]);
   const now = d.now();
