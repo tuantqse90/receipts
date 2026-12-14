@@ -94,7 +94,7 @@ describe("runMarketTool (offline)", () => {
 
   it("a source failure becomes an answer the model can repeat", async () => {
     fx = mockFetch({ "search/trending": new Response("{}", { status: 500 }) });
-    expect((await runMarketTool("cg_trending", {})).data).toEqual({ error: "CoinGecko 500", note: "The source did not answer just now. Say the data is unavailable; do not guess numbers." });
+    expect((await runMarketTool("cg_trending", {})).data).toEqual({ error: "CoinGecko answered 500", note: "The source did not answer just now. Say the data is unavailable; do not guess numbers." });
   });
 
   it("no FX lake here: DXY drops out of the snapshot with Chord's note, an FX-only pair says the source did not answer", async () => {

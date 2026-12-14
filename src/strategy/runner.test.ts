@@ -54,7 +54,7 @@ function harness(o: { prices?: Record<string, number>; snaps?: Record<string, Pa
     snapshot: async (mint) => {
       snapCalls.push(mint);
       const base: TokenSnapshot = { mint, symbol: null, at: now, priceUsd: null, liquidityUsd: null, marketCapUsd: null, fdvUsd: null, volume24hUsd: null, ageMin: null, holders: null, top10Pct: null,
-        priceChange5mPct: null, priceChange1hPct: null, priceChange24hPct: null, organicScore: null, buyShare1hPct: null, smartBuyers1h: null,
+        priceChange5mPct: null, priceChange1hPct: null, priceChange24hPct: null, organicScore: null, buyShare1hPct: null, smartBuyers1h: null, volume1hUsd: null, buyers1h: null, gtScore: null,
         safety: { mintAuthorityDisabled: true, freezeAuthorityDisabled: true, verified: null, flagged: false }, from: {}, errors: [] };
       return { ...base, ...(o.snaps?.[mint] ?? {}) };
     },

@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test";
 import { _resetChordApi } from "../chord/services/chordApi";
 import { addr, useTempDb } from "./_testkit";
-import { prices, setBotsFetch, tokenInfo, _resetMarket } from "./market";
+import { resetCg, setCgTransport } from "../coingecko";
+import { priceSource, prices, setBotsFetch, tokenInfo, _resetMarket } from "./market";
 import { walletTrades } from "./tape";
 
 let tmp: ReturnType<typeof useTempDb>;
@@ -120,8 +121,36 @@ describe("Chord and Jupiter reads", () => {
     }
   });
 
-  it("prices: one batched Jupiter call for many mints, cached 30 s; token info cached", async () => {
-    _resetMarket();
+  it("prices: CoinGecko first (30 mints a call); Jupiter only for the mints it did not price or when it is down", async () => {
+    _resetMarket(); resetCg();
+    const cgCalls: string[] = [], jup: string[] = [];
+    const resp = (code: number, body: unknown = {}) => new Response(JSON.stringify(body), { status: code });
+    setCgTransport(async (url) => { cgCalls.push(url); return resp(200, { data: { attributes: { token_prices: { [W1]: "2.5" } } } }); }, async () => {});
+    setBotsFetch(async (u) => { jup.push(u); return resp(200, { [W2]: { usdPrice: 3 } }); });
+    try {
+      const m = await prices([W1, W2, W1]);
+      expect([...m.entries()]).toEqual([[W1, 2.5], [W2, 3]]);
+      expect(cgCalls.length).toBe(1);
+      expect(jup.length).toBe(1);
+      expect(jup[0]).toContain(`ids=${W2}`); // W1 was priced by CoinGecko: not asked of Jupiter
+      expect([priceSource(W1), priceSource(W2)]).toEqual(["CoinGecko", "Jupiter"]);
+      await prices([W1, W2]);
+      expect(cgCalls.length).toBe(1); // cached 30 s
+      // CoinGecko down: Jupiter prices everything
+      _resetMarket(); resetCg();
+      setCgTransport(async () => resp(500), async () => {});
+      jup.length = 0;
+      setBotsFetch(async (u) => { jup.push(u); return resp(200, { [W1]: { usdPrice: 2 }, [W2]: { usdPrice: 3 } }); });
+      expect([...(await prices([W1, W2])).entries()]).toEqual([[W1, 2], [W2, 3]]);
+      expect(jup[0]).toContain(W1);
+    } finally {
+      setCgTransport(null); resetCg(); setBotsFetch(null); _resetMarket();
+    }
+  });
+
+  it("prices: one batched Jupiter call for many mints (CoinGecko off), cached 30 s; token info cached", async () => {
+    _resetMarket(); resetCg();
+    setCgTransport(async () => new Response("{}", { status: 404 }), async () => {});
     const calls: string[] = [];
     setBotsFetch(async (u) => {
       calls.push(u);
@@ -140,6 +169,7 @@ describe("Chord and Jupiter reads", () => {
       await tokenInfo(W1);
       expect(calls.length).toBe(2);
     } finally {
+      setCgTransport(null); resetCg();
       setBotsFetch(null);
       _resetMarket();
     }

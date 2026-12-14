@@ -67,7 +67,7 @@ describe("strategy backtest", () => {
     expect(asked).toEqual([A]);
     // 1.05 and 0.9 hold above the 0.7 stop; 0.6 gaps through it: sold at 0.6 → −$40
     expect(bt.fills.map((f) => [f.side, f.ts, f.priceUsd, f.pnlUsd, f.reason])).toEqual([["buy", CUT + 600_000, 1, null, null], ["sell", CUT + 900_000, 0.6, -40, "stop loss −30 %"]]);
-    expect(bt.notes.join(" ")).toMatch(/1 token had fewer than 12 candles on Chord: its exits were walked on the tape's trade prices too/);
+    expect(bt.notes.join(" ")).toMatch(/1 token had fewer than 12 candles: its exits were walked on the tape's trade prices too/);
   });
 
   it("confluence of smart traders: smartBuyers1h from the replay, followed_sells, tape prices when there are no candles", async () => {
@@ -91,7 +91,7 @@ describe("strategy backtest", () => {
     const notes = bt.notes.join(" ");
     expect(notes).toMatch(/Not applied \(they need live data\): liquidity\./);
     expect(notes).toMatch(/The smart-traders board is today's/);
-    expect(notes).toMatch(/1 open position marked at Jupiter's current price \(1\)/);
+    expect(notes).toMatch(/1 open position marked at the current price \(1\)/);
   });
 
   it("smartBuyers1h filter says no when fewer smart wallets bought in the hour", async () => {

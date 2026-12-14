@@ -2,11 +2,11 @@
 // mountExecute(root, deps) lists the agent's open signals (its filled BUY / SELL fills younger than 2 minutes, polled every
 // 5 s), each with Sign & execute: the server quotes on Jupiter and simulates on NOWNodes, the person's own wallet signs here,
 // the server sends through NOWNodes and follows the status there. Nothing is signed or sent without the wallet's prompt.
-// Auto-trade (src/autoTrade.ts) sits on top: once the person grants a Privy session signer on their Chord account's Solana
+// Auto-trade (src/autoTrade.ts) sits on top: once the person grants a Privy session signer on their Receipts account's Solana
 // wallet and sets limits, every BUY / SELL of an agent marked auto-execute is executed for them, within those limits.
 // Self-contained: its own styles (class prefix ex-), injected once.
 //   deps: { botId, session: string | () => string, api?(path, opts), wallet?: Wallet | null | () => Wallet | null, onDone?(execution) }
-//   wallet omitted = pageSolanaWallet() at every render (the Chord account's Solana wallet, else a connected extension).
+//   wallet omitted = pageSolanaWallet() at every render (the Receipts wallet, else a connected extension).
 //   Wallet = { address, label?, signTransaction(base64) → Promise<signed base64> }
 const API = "/v1/agents/execute";
 const AUTO = "/v1/agents/auto";
@@ -38,12 +38,12 @@ const ICON = {
 
 const extensions = () => [["Phantom", window.phantom?.solana], ["Solflare", window.solflare], ["Backpack", window.backpack]].filter(([, p]) => p);
 
-/** The Solana wallet this page can sign with right now: the Chord account's embedded wallet (Privy), else a browser
+/** The Solana wallet this page can sign with right now: the Receipts account's embedded wallet (Privy), else a browser
  *  extension that is already connected (Phantom, Solflare, Backpack). Same signing path as the Trade view. Null = none. */
 export function pageSolanaWallet() {
   const pv = window.askPrivy?.state;
   if (pv?.authenticated && pv.sol) {
-    return { address: pv.sol, label: "Chord wallet", signTransaction: async (b64) => bytesToB64(await window.askPrivy.signSol(b64ToBytes(b64))) };
+    return { address: pv.sol, label: "Receipts wallet", signTransaction: async (b64) => bytesToB64(await window.askPrivy.signSol(b64ToBytes(b64))) };
   }
   for (const [name, p] of extensions()) {
     const key = p.isConnected === false ? null : p.publicKey?.toString?.();
@@ -169,7 +169,7 @@ export function mountExecute(root, deps = {}) {
   const busy = () => [...st.cards.values()].some((c) => ["preparing", "signing", "sending"].includes(c.phase));
 
   root.classList.add("ex");
-  root.innerHTML = `<div class="ex-head"><h3>Execute</h3><details class="ag-i"><summary aria-label="About execution" title="About execution"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><div class="ag-ip">On-chain, semi-auto and non-custodial: your wallet signs each swap. Quoted on Jupiter, simulated and sent through NOWNodes. Each new BUY or SELL from this agent can be executed for 2 minutes.</div></details></div><div class="ex-body"></div>`;
+  root.innerHTML = `<div class="ex-head"><h3>Execute</h3><details class="ag-i"><summary aria-label="About execution" title="About execution"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><div class="ag-ip">On-chain, semi-auto and non-custodial: your wallet signs each swap. Quoted on Jupiter and simulated before it is sent. Each new BUY or SELL from this agent can be executed for 2 minutes.</div></details></div><div class="ex-body"></div>`;
   const body = root.querySelector(".ex-body");
 
   async function call(method, path, payload, headers = {}) {
@@ -242,7 +242,7 @@ export function mountExecute(root, deps = {}) {
     if (c.phase === "signing") out.push(step("now", `Confirm in your ${esc(c.walletLabel ?? "wallet")}`));
     if (["sending", "waiting", "done"].includes(c.phase) || (c.phase === "error" && c.signed)) out.push(step("done", `Signed in your ${esc(c.walletLabel ?? "wallet")}`));
     if (c.phase === "sending") out.push(step("now", "Sending through NOWNodes"));
-    if (c.sig) out.push(step("done", `Sent through NOWNodes · <a href="${SOLSCAN}${esc(c.sig)}" target="_blank" rel="noopener" class="ex-mono">${esc(short(c.sig))} ↗</a>`));
+    if (c.sig) out.push(step("done", `Sent · <a href="${SOLSCAN}${esc(c.sig)}" target="_blank" rel="noopener" class="ex-mono">${esc(short(c.sig))} ↗</a>`));
     if (c.phase === "waiting") out.push(step("now", "Waiting for Solana to confirm"));
     if (c.phase === "done") out.push(step("done", `${c.status === "finalized" ? "Finalized" : "Confirmed"} on Solana · <a href="${SOLSCAN}${esc(c.sig)}" target="_blank" rel="noopener">View on Solscan ↗</a>`));
     if (c.phase === "error" && c.err) out.push(step("bad", esc(c.err)));
@@ -259,12 +259,12 @@ export function mountExecute(root, deps = {}) {
     // auto-trade has taken this signal and it is not done yet: no manual button (one signal, one execution)
     const ar = autoRunOf(f.id);
     if (!ex && ar && ["queued", "running", "sent"].includes(ar.outcome) && (!c || c.phase === "idle")) {
-      return `<div class="ex-row" data-row="${esc(f.id)}">${head}<ol class="ex-steps">${step("now", ar.outcome === "sent" ? "Auto-trade sent it through NOWNodes, waiting for Solana" : "Auto-trade is executing it from your Chord wallet")}</ol></div>`;
+      return `<div class="ex-row" data-row="${esc(f.id)}">${head}<ol class="ex-steps">${step("now", ar.outcome === "sent" ? "Auto-trade sent it, waiting for Solana" : "Auto-trade is executing it from your Receipts wallet")}</ol></div>`;
     }
     // already executed (this session or an earlier one) and nothing running here
     if (ex && (!c || c.phase === "idle")) {
       const ok = ex.status === "confirmed" || ex.status === "finalized";
-      return `<div class="ex-row" data-row="${esc(f.id)}">${head}<ol class="ex-steps">${step(ok ? "done" : "now", `${ok ? "Executed" : "Sent"} from ${esc(short(ex.wallet))} through NOWNodes: ${esc(ex.status)} · <a href="${SOLSCAN}${esc(ex.signature)}" target="_blank" rel="noopener">View on Solscan ↗</a>`)}</ol></div>`;
+      return `<div class="ex-row" data-row="${esc(f.id)}">${head}<ol class="ex-steps">${step(ok ? "done" : "now", `${ok ? "Executed" : "Sent"} from ${esc(short(ex.wallet))}: ${esc(ex.status)} · <a href="${SOLSCAN}${esc(ex.signature)}" target="_blank" rel="noopener">View on Solscan ↗</a>`)}</ol></div>`;
     }
     const phase = c?.phase ?? "idle";
     const running = ["preparing", "signing", "sending", "waiting"].includes(phase);
@@ -323,7 +323,7 @@ export function mountExecute(root, deps = {}) {
       const pct = g.dailyUsd > 0 ? Math.min(100, (a.spentTodayUsd / g.dailyUsd) * 100) : 0;
       const on = !!a.agent?.autoExecute;
       return `<div class="ex-auto">
-        <div class="ex-ahead"><b>Auto-trade</b><span class="ex-pill on"><i></i>On</span><small title="Your Chord account's Solana wallet signs through a session signer, within these limits">${esc(short(g.wallet))} · until ${day(g.expiresAt)}</small>
+        <div class="ex-ahead"><b>Auto-trade</b><span class="ex-pill on"><i></i>On</span><small title="Your Receipts wallet signs through a session signer, within these limits">${esc(short(g.wallet))} · until ${day(g.expiresAt)}</small>
           <button type="button" class="ex-btn ex-off2" data-ex="auto-off"${busy ? " disabled" : ""} title="Stops auto-trade at once and takes the signer off your wallet">${st.autoBusy === "disabling" ? "Disabling…" : "Disable"}</button></div>
         <div class="ex-row2">
           <label class="ex-tog" title="Each new BUY or SELL of this agent is executed from your wallet within your limits"><input type="checkbox" data-ex="auto-agent"${on ? " checked" : ""}${busy ? " disabled" : ""}><span>Auto-execute</span></label>
@@ -336,8 +336,8 @@ export function mountExecute(root, deps = {}) {
     const fld = (k, label, unit, title) => `<label class="ex-fld" title="${esc(title)}">${label}<span class="ex-amt"><input data-af="${k}" inputmode="decimal" autocomplete="off" aria-label="${esc(label)}" value="${esc(f[k])}"><span>${unit}</span></span></label>`;
     const why = g && !g.enabled && g.disabledReason && g.disabledReason !== "switched off" ? `<div class="ex-why bad">Switched off: ${esc(g.disabledReason)}</div>` : "";
     const canSignIn = !!window.askPrivy || !!document.getElementById("signInBtn");
-    const btn = !pv?.authenticated ? (canSignIn ? `<button type="button" class="ex-go" data-ex="auto-signin" title="Auto-trade runs on your Chord account's Solana wallet">Sign in</button>` : `<span class="ex-sub">Sign-in is not available here</span>`)
-      : `<button type="button" class="ex-go" data-ex="auto-on"${busy ? " disabled" : ""} title="Approve a session signer on your Chord wallet once; this agent then executes on its own within these limits">${st.autoBusy === "approving" ? "Approve in wallet…" : st.autoBusy === "enabling" ? "Enabling…" : "Enable auto-trade"}</button>`;
+    const btn = !pv?.authenticated ? (canSignIn ? `<button type="button" class="ex-go" data-ex="auto-signin" title="Auto-trade runs on your Receipts wallet">Sign in</button>` : `<span class="ex-sub">Sign-in is not available here</span>`)
+      : `<button type="button" class="ex-go" data-ex="auto-on"${busy ? " disabled" : ""} title="Approve a session signer on your Receipts wallet once; this agent then executes on its own within these limits">${st.autoBusy === "approving" ? "Approve in wallet…" : st.autoBusy === "enabling" ? "Enabling…" : "Enable auto-trade"}</button>`;
     return `<div class="ex-auto">
       <div class="ex-ahead"><b>Auto-trade</b><span class="ex-pill"><i></i>Off</span><small>No approval per trade, within your limits</small></div>
       <div class="ex-form">${fld("perTradeUsd", "Per trade", "$", "USDC per trade, 1 to 100")}${fld("dailyUsd", "Per day", "$", "USDC a day, 1 to 500")}${fld("slippagePct", "Slippage", "%", "At most 3%")}${fld("days", "Days", "d", "1 to 30 days, then it switches off")}${btn}</div>${why}${err}${autoRunsHtml()}</div>`;
@@ -408,7 +408,7 @@ export function mountExecute(root, deps = {}) {
     const a = document.activeElement, focus = a && root.contains(a) && (a.dataset?.usd || a.dataset?.af) ? { id: a.dataset.usd, af: a.dataset.af, pos: a.selectionStart } : null;
     let html;
     if (!st.loaded) html = `<div class="ex-note ex-sk" aria-busy="true"><span class="b-skel"></span><span class="b-skel"></span></div>`;
-    else if (st.lane === false) html = `<div class="ex-note ex-off" title="${esc(st.laneMsg || "It switches on with the NOWNodes swap lane; until then the agent keeps trading on paper and nothing is signed or sent.")}"><span class="ex-pill"><i></i>Paper only</span><span><b>Execution off</b></span></div>`;
+    else if (st.lane === false) html = `<div class="ex-note ex-off" title="${esc(st.laneMsg || "It switches on when this server has a transaction RPC; until then the agent keeps trading on paper and nothing is signed or sent.")}"><span class="ex-pill"><i></i>Paper only</span><span><b>Execution off</b></span></div>`;
     else if (st.type === "lp" || st.type === "alert") html = `<div class="ex-note"><span>No swaps to execute</span></div>`;
     else {
       const rows = visible();

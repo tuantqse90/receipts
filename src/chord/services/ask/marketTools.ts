@@ -1,8 +1,8 @@
 // Market-data tools for Ask, moved out of Chord's askAgent.ts `runTool` switch (receipts port, 2026-10-06). Same contract as
 // the other families in services/ask/extTools (schemas, registry rows, a runner), one file for the groups that read public or
 // keyed market APIs rather than Chord's own index:
-//   coingecko  cg_coin · cg_markets · cg_trending · cg_global · cg_categories · cg_chart   ← services/cmc first (CMC_API_KEY),
-//                                                                                          services/coingecko as the fallback
+//   coingecko  cg_coin · cg_markets · cg_trending · cg_global · cg_categories · cg_chart   ← services/coingecko first,
+//                                                                                          services/cmc as the fallback (CMC_API_KEY set and CoinGecko failed)
 //   coinglass  cgl_liquidations · cgl_etf_flows · cgl_options · cgl_exchange_reserves · cgl_market_pulse · cgl_positioning
 //                                                                                        ← services/coinglass (COINGLASS_API_KEY)
 //   defillama  llama_protocol · llama_rankings · llama_chains · llama_stablecoins · llama_yields   ← services/askLlama
@@ -120,7 +120,7 @@ export const MARKET_TOOL_SCHEMAS = [
     type: "function" as const,
     function: {
       name: "cg_coin",
-      description: "Profile of ANY listed coin (not only our chains) from CoinMarketCap, with CoinGecko filling the all-time high: price, market cap + rank, FDV, 24h volume, 1h/24h/7d/30d/1y change, 24h high/low, ATH and ATL with dates and distance, circulating / total / max supply, categories, homepage + X, contract addresses per chain, a short description and a 7-day chart. Use for 'what is X', 'X market cap / supply / unlock size / ATH', any coin that is not an Arc / Robinhood Chain / Monad token or a Hyperliquid perp (SUI, TAO, ONDO, a Solana meme…), and for rank or FDV of majors. For support / resistance on a Hyperliquid-listed coin use market_levels; for coins it does not list, cg_chart.",
+      description: "Profile of ANY listed coin (not only our chains) from CoinGecko (CoinMarketCap only as a fallback): price, market cap + rank, FDV, 24h volume, 1h/24h/7d/30d/1y change, 24h high/low, ATH and ATL with dates and distance, circulating / total / max supply, categories, homepage + X, contract addresses per chain, a short description and a 7-day chart. Use for 'what is X', 'X market cap / supply / unlock size / ATH', any coin that is not an Arc / Robinhood Chain / Monad token or a Hyperliquid perp (SUI, TAO, ONDO, a Solana meme…), and for rank or FDV of majors. For support / resistance on a Hyperliquid-listed coin use market_levels; for coins it does not list, cg_chart.",
       parameters: { type: "object", properties: { coin: { type: "string", description: "name, ticker or slug: sui, TAO, render, pepe, ondo-finance" } }, required: ["coin"] },
     },
   },
@@ -128,7 +128,7 @@ export const MARKET_TOOL_SCHEMAS = [
     type: "function" as const,
     function: {
       name: "cg_markets",
-      description: "Crypto-wide board (CoinMarketCap, CoinGecko as fallback): top coins by market cap (default) or 24h volume, optionally inside one category (e.g. artificial-intelligence, meme-token, real-world-assets-rwa, layer-1, decentralized-finance-defi, solana-ecosystem, base-ecosystem — or a name from cg_categories), or the day's biggest gainers / losers among the top 250 (volume ≥ $1M). Price, market cap, volume, 1h/24h/7d/30d, distance from ATH. Use for 'top 20 coins', 'best AI coins', 'what pumped today across crypto'.",
+      description: "Crypto-wide board (CoinGecko; CoinMarketCap only as a fallback): top coins by market cap (default) or 24h volume, optionally inside one category (e.g. artificial-intelligence, meme-token, real-world-assets-rwa, layer-1, decentralized-finance-defi, solana-ecosystem, base-ecosystem — or a name from cg_categories), or the day's biggest gainers / losers among the top 250 (volume ≥ $1M). Price, market cap, volume, 1h/24h/7d/30d, distance from ATH. Use for 'top 20 coins', 'best AI coins', 'what pumped today across crypto'.",
       parameters: { type: "object", properties: { sort: { type: "string", enum: ["market_cap", "volume", "gainers", "losers"] }, category: { type: "string" }, limit: { type: "number", description: "rows, default 15, max 50" } }, required: [] },
     },
   },
@@ -144,7 +144,7 @@ export const MARKET_TOOL_SCHEMAS = [
     type: "function" as const,
     function: {
       name: "cg_global",
-      description: "Whole crypto market (CoinMarketCap, CoinGecko as fallback): total market cap and 24h change, 24h volume, BTC / ETH / stablecoin dominance, number of coins, DeFi market cap, plus the CoinMarketCap fear & greed index and altcoin season index (0–100, ≥75 = altcoin season). Use for 'total market cap', 'BTC dominance', 'is money leaving crypto', altseason questions.",
+      description: "Whole crypto market (CoinGecko; CoinMarketCap only as a fallback): total market cap and 24h change, 24h volume, BTC / ETH / stablecoin dominance, number of coins, DeFi market cap (the fear & greed and altcoin season indexes only appear when CoinMarketCap answers). Use for 'total market cap', 'BTC dominance', 'is money leaving crypto', altseason questions.",
       parameters: { type: "object", properties: {}, required: [] },
     },
   },
@@ -160,7 +160,7 @@ export const MARKET_TOOL_SCHEMAS = [
     type: "function" as const,
     function: {
       name: "cg_chart",
-      description: "Price history of any coin over 1–365 days (CoinMarketCap, hourly up to 7 days; CoinGecko as fallback): the line plus change over the window, high and low with dates, distance from each, position in the range and max drawdown. Use for coins Hyperliquid does not list, or 90d / 1y questions ('how far is X from its yearly high').",
+      description: "Price history of any coin over 1–365 days (CoinGecko; CoinMarketCap only as a fallback): the line plus change over the window, high and low with dates, distance from each, position in the range and max drawdown. Use for coins Hyperliquid does not list, or 90d / 1y questions ('how far is X from its yearly high').",
       parameters: { type: "object", properties: { coin: { type: "string" }, days: { type: "number", description: "1–365, default 30" } }, required: ["coin"] },
     },
   },
@@ -404,34 +404,24 @@ async function runCase(name: string, args: Record<string, any>): Promise<ExtTool
   const none: ExtToolResult = { data: null, addresses: [], citations: [] };
   switch (name) {
     case "cg_coin": {
-      // CoinMarketCap first (services/cmc: commercial licence, richer quote), CoinGecko for what CMC's free plan locks (ATH /
-      // ATL / the 7-day line) and as the whole fallback when CMC errors or has spent its month.
+      // CoinGecko first (the app's main source: one client, one usage counter). CoinMarketCap only when CMC_API_KEY is set and
+      // CoinGecko failed or does not know the coin.
       const [CG, CMC] = await Promise.all([import("../coingecko"), import("../cmc")]);
       const q = String(args.coin ?? "");
       let c: any = null;
-      let source = "CoinMarketCap";
+      let source = "CoinGecko (aggregated across exchanges)";
       let cite: Citation | null = null;
-      // Trade-link candidates: the source's platforms, then CoinGecko's when it confirmed the same coin — CoinMarketCap's Avalanche
-      // AAVE is a dead variant, CoinGecko's the liquid AAVE.e (coinSpotHref picks the one the index sees trading).
+      // Trade-link candidates: the source's platforms (coinSpotHref picks the one the index sees trading).
       let tradePlatforms: { chain: string; address: string }[] | null = null;
-      const ref = CMC.cmcEnabled() ? await CMC.resolveCmc(q).catch(() => null) : null;
-      if (ref) c = await CMC.coinDetailCmc(ref).catch((e) => { logger.info({ err: String(e), coin: q }, "cg_coin: CoinMarketCap failed, falling back to CoinGecko"); return null; });
-      if (c) {
-        cite = { label: `${c.name} on CoinMarketCap`, href: `https://coinmarketcap.com/currencies/${c.id}/` };
-        const extra = await Promise.race([CG.resolveCoin(q).then((r) => (r ? CG.coinDetail(r.id) : null)).catch(() => null), new Promise<null>((res) => setTimeout(() => res(null), 4000))]);
-        if (extra && extra.symbol === c.symbol && (extra.name.toLowerCase() === String(c.name).toLowerCase() || (extra.rank != null && c.rank != null && Math.abs(extra.rank - c.rank) <= Math.max(10, c.rank * 0.3)))) {
-          Object.assign(c, { ath: extra.ath, athDate: extra.athDate, fromAthPct: extra.fromAthPct, atl: extra.atl, atlDate: extra.atlDate, high24h: extra.high24h, low24h: extra.low24h, sparkline7d: extra.sparkline7d });
-          tradePlatforms = [...(c.platforms ?? []), ...(extra.platforms ?? [])];
-          c.change.y1 = extra.change.y1;
-          source = "CoinMarketCap (all-time high and 7-day line from CoinGecko)";
-        }
-      } else {
-        const cgRef = await CG.resolveCoin(q);
-        if (!cgRef) return { ...none, data: { found: false, note: `No coin called "${q.slice(0, 40)}" on CoinMarketCap or CoinGecko. Say so.` } };
-        c = await CG.coinDetail(cgRef.id);
-        source = "CoinGecko (aggregated across exchanges)";
-        cite = { label: `${c.name} on CoinGecko`, href: `https://www.coingecko.com/en/coins/${c.id}` };
+      const cgRef = await CG.resolveCoin(q).catch((e) => { logger.info({ err: String(e), coin: q }, "cg_coin: CoinGecko search failed"); return null; });
+      if (cgRef) c = await CG.coinDetail(cgRef.id).catch((e) => { logger.info({ err: String(e), coin: q }, "cg_coin: CoinGecko failed"); return null; });
+      if (c) cite = { label: `${c.name} on CoinGecko`, href: `https://www.coingecko.com/en/coins/${c.id}` };
+      else if (CMC.cmcEnabled()) {
+        const ref = await CMC.resolveCmc(q).catch(() => null);
+        if (ref) c = await CMC.coinDetailCmc(ref).catch((e) => { logger.info({ err: String(e), coin: q }, "cg_coin: CoinMarketCap fallback failed"); return null; });
+        if (c) { source = "CoinMarketCap (CoinGecko did not answer)"; cite = { label: `${c.name} on CoinMarketCap`, href: `https://coinmarketcap.com/currencies/${c.id}/` }; }
       }
+      if (!c) return { ...none, data: { found: false, note: `No coin called "${q.slice(0, 40)}" on CoinGecko${CMC.cmcEnabled() ? " or CoinMarketCap" : ""}. Say so.` } };
       const sp = (c.sparkline7d as number[]).filter((_, i, a) => i % 4 === 0 || i === a.length - 1);
       return { ...none, data: { found: true, ...c, sparkline7d: undefined, source, note: `${c.ageS > 300 ? `Data is ${Math.round(c.ageS / 60)} minutes old (rate limit) — say so. ` : ""}Supply numbers are the source's; unlock schedules are not in this data. Contract addresses are the source's listing — do not present them as verified by Chord.${c.fromAthPct == null ? " The all-time high is not available right now — do not guess it." : ""}` },
         addresses: (c.platforms as { address: string }[]).map((p) => p.address).filter((a) => /^0x[0-9a-fA-F]{40}$/.test(a)), citations: [cite!],
@@ -447,11 +437,14 @@ async function runCase(name: string, args: Record<string, any>): Promise<ExtTool
       const limit = Math.max(1, Math.min(50, Number(args.limit) || 15));
       const category = typeof args.category === "string" && /^[\w &.-]{2,80}$/.test(args.category) ? args.category : undefined;
       const want = { category, order: (sort === "volume" ? "volume_desc" : "market_cap_desc") as "volume_desc" | "market_cap_desc", perPage: sort === "gainers" || sort === "losers" ? 250 : limit };
-      // CoinMarketCap first (services/cmc); CoinGecko when CMC fails, is out of credits, or doesn't know the category.
+      // CoinGecko first; CoinMarketCap only when CMC_API_KEY is set and CoinGecko failed.
       const CMC = await import("../cmc");
-      const viaCmc = CMC.cmcEnabled() ? await CMC.marketsCmc(want).catch(() => null) : null;
-      const src = viaCmc ? "CoinMarketCap" : "CoinGecko";
-      let rows = viaCmc ?? await CG.markets({ ...want, category: category && /^[a-z0-9-]{2,80}$/.test(category) ? category : undefined });
+      let cgErr: unknown = null;
+      const viaCg = await CG.markets({ ...want, category: category && /^[a-z0-9-]{2,80}$/.test(category) ? category : undefined }).catch((e) => { cgErr = e; return null; });
+      const viaCmc = !viaCg && CMC.cmcEnabled() ? await CMC.marketsCmc(want).catch(() => null) : null;
+      if (!viaCg && !viaCmc) throw cgErr ?? new Error("CoinGecko did not answer");
+      const src = viaCg ? "CoinGecko" : "CoinMarketCap";
+      let rows = (viaCg ?? viaCmc)!;
       if (sort === "gainers" || sort === "losers") rows = rows.filter((r) => (r.volume24hUsd ?? 0) >= 1_000_000 && r.h24 != null).sort((a, b) => (sort === "gainers" ? b.h24! - a.h24! : a.h24! - b.h24!));
       rows = rows.slice(0, limit);
       // The model often passes CMC's hex category id from cg_categories — show the category's name, not the id.
@@ -472,8 +465,11 @@ async function runCase(name: string, args: Record<string, any>): Promise<ExtTool
     }
     case "cg_global": {
       const [CG, CMC] = await Promise.all([import("../coingecko"), import("../cmc")]);
-      const viaCmc = CMC.cmcEnabled() ? await CMC.globalCmc().catch(() => null) : null;
-      const g: any = viaCmc ?? await CG.globalStats();
+      let cgErr: unknown = null;
+      const viaCg: any = await CG.globalStats().catch((e) => { cgErr = e; return null; });
+      const viaCmc = !viaCg && CMC.cmcEnabled() ? await CMC.globalCmc().catch(() => null) : null;
+      if (!viaCg && !viaCmc) throw cgErr ?? new Error("CoinGecko did not answer");
+      const g: any = viaCg ?? viaCmc;
       const src = viaCmc ? "CoinMarketCap" : "CoinGecko";
       const other = Math.max(0, 100 - (g.dominance as { pct: number | null }[]).reduce((s2, d) => s2 + (d.pct ?? 0), 0));
       return { ...none, data: { ...g, note: `${src} global figures.${viaCmc ? " fearGreed is CoinMarketCap's index (0–100); altcoinSeason ≥ 75 = altcoin season, ≤ 25 = bitcoin season." : ""}` },
@@ -485,8 +481,12 @@ async function runCase(name: string, args: Record<string, any>): Promise<ExtTool
       const sort = args.sort === "market_cap" ? "market_cap" : "change";
       const limit = Math.max(1, Math.min(30, Number(args.limit) || 12));
       const CMC = await import("../cmc");
-      const viaCmc = CMC.cmcEnabled() ? await CMC.categoriesCmc().catch(() => null) : null;
-      const all: { id: string; name: string; marketCapUsd: number; h24: number | null; volume24hUsd: number | null; top: string[] }[] = viaCmc ?? await CG.categories();
+      type Cat = { id: string; name: string; marketCapUsd: number; h24: number | null; volume24hUsd: number | null; top: string[] };
+      let cgErr: unknown = null;
+      const viaCg: Cat[] | null = await CG.categories().catch((e) => { cgErr = e; return null; });
+      const viaCmc: Cat[] | null = !viaCg && CMC.cmcEnabled() ? await CMC.categoriesCmc().catch(() => null) : null;
+      if (!viaCg && !viaCmc) throw cgErr ?? new Error("CoinGecko did not answer");
+      const all: Cat[] = (viaCg ?? viaCmc)!;
       const rows = (sort === "change" ? all.filter((c) => c.marketCapUsd >= 100_000_000 && c.h24 != null).sort((a, b) => b.h24! - a.h24!) : all.sort((a, b) => b.marketCapUsd - a.marketCapUsd)).slice(0, limit);
       return { ...none, data: { sort, rows, note: sort === "change" ? "Sectors with ≥ $100M market cap, ranked by 24h market-cap change. Pass a row's id to cg_markets(category)." : "Largest sectors. Pass a row's id to cg_markets(category)." },
         citations: [viaCmc ? { label: "CoinMarketCap categories", href: "https://coinmarketcap.com/cryptocurrency-category/" } : { label: "CoinGecko categories", href: "https://www.coingecko.com/en/categories" }],
@@ -497,13 +497,23 @@ async function runCase(name: string, args: Record<string, any>): Promise<ExtTool
       const CMC = await import("../cmc");
       const days = Math.max(1, Math.min(365, Number(args.days) || 30));
       const q = String(args.coin ?? "");
-      // CoinMarketCap first (≤ 12 months on the free plan, hourly up to 7 days); CoinGecko otherwise.
-      const cmcRef = CMC.cmcEnabled() ? await CMC.resolveCmc(q).catch(() => null) : null;
-      const cmcPts = cmcRef ? await CMC.historyCmc(cmcRef, days).catch(() => null) : null;
-      const ref = cmcPts && cmcPts.length > 1 ? cmcRef! : await CG.resolveCoin(q);
-      if (!ref) return { ...none, data: { found: false, note: `No coin called "${q.slice(0, 40)}" on CoinMarketCap or CoinGecko.` } };
-      const src = cmcPts && cmcPts.length > 1 ? "CoinMarketCap" : "CoinGecko";
-      const pts = src === "CoinMarketCap" ? cmcPts! : await CG.priceHistory(ref.id, days);
+      // CoinGecko first; CoinMarketCap (≤ 12 months on the free plan) only when CMC_API_KEY is set and CoinGecko failed.
+      let ref: { id: string; symbol: string; name: string } | null = null;
+      let pts: [number, number][] = [];
+      let src = "CoinGecko";
+      try {
+        ref = await CG.resolveCoin(q);
+        if (ref) pts = await CG.priceHistory(ref.id, days);
+      } catch (e) {
+        if (!CMC.cmcEnabled()) throw e;
+        ref = null;
+      }
+      if ((!ref || pts.length < 2) && CMC.cmcEnabled()) {
+        const cmcRef = await CMC.resolveCmc(q).catch(() => null);
+        const cmcPts = cmcRef ? await CMC.historyCmc(cmcRef, days).catch(() => null) : null;
+        if (cmcRef && cmcPts && cmcPts.length > 1) { ref = cmcRef; pts = cmcPts; src = "CoinMarketCap"; }
+      }
+      if (!ref) return { ...none, data: { found: false, note: `No coin called "${q.slice(0, 40)}" on CoinGecko${CMC.cmcEnabled() ? " or CoinMarketCap" : ""}.` } };
       const st = CG.rangeStats(pts);
       if (!st) return { ...none, data: { found: false, note: "No price history returned." } };
       const step = Math.max(1, Math.ceil(pts.length / 400)); // the page pans through the whole series (2026-09-27)

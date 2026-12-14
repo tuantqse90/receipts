@@ -32,6 +32,7 @@ import { startHeadlines, strategies } from "./strategyRoutes";
 import { initBots } from "./bots";
 import { initMarketplace } from "./marketplace";
 import { market } from "./marketRoutes";
+import { cgPlan } from "./coingecko";
 
 export const app = new Hono();
 
@@ -72,9 +73,9 @@ app.get("/v1/session", (c) => {
 });
 
 app.get("/v1/suggest", async (c) => {
-  const cat = String(c.req.query("cat") ?? "crypto") as Cat;
+  const cat = String(c.req.query("cat") ?? "trending") as Cat;
   if (!(CATS as readonly string[]).includes(cat)) return c.json({ error: "bad_request", message: `cat must be one of ${CATS.join(", ")}` }, 400);
-  return c.json({ cat, items: await suggestions(cat) }, 200, { "Cache-Control": "public, max-age=60" });
+  return c.json({ cat, items: await suggestions(cat) }, 200, { "Cache-Control": "public, max-age=120" });
 });
 
 // ── developer console: a signed-in Chord account (Privy access token) manages its API keys ──
@@ -231,5 +232,5 @@ if (import.meta.main) {
   initMarketplace();
   startAgentsWarm(); // hero, board and smart money kept warm
   warmLp(); // the LP scan by fees and the 3-day smart-LP board kept warm // profit-share subscriptions for every copy of a listing, hourly listing backtest headlines
-  console.log(`${config.appName()} Ask on http://localhost:${port} · Solana RPC ${providerName(config.solanaRpcUrl())}${config.nownodesKey() ? " (key set)" : " (no NOWNodes key)"}`);
+  console.log(`${config.appName()} on http://localhost:${port} · Solana RPC ${providerName(config.solanaRpcUrl())} · CoinGecko ${cgPlan()}`);
 }

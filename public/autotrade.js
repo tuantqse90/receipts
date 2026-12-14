@@ -1,6 +1,6 @@
 // Auto-trade for the whole account (src/autoTrade.ts, /v1/agents/auto): one card on the Agents home and on the Wallet page, so
 // switching it on never needs an agent page. Off: the limits + a tick list of the person's trading agents + one button (Sign in,
-// then Enable auto-trade = one signature in the Chord wallet, then auto-execute on every ticked agent). On: spent today, a switch
+// then Enable auto-trade = one signature in the Receipts wallet, then auto-execute on every ticked agent). On: spent today, a switch
 // per agent, the last runs with Solscan, Turn off. `compact` (Agents home) folds it to one line until Set up / Manage.
 // The agent page keeps its own block (execute.js), which enables through enableGrant() below.
 //   mountAutoTrade(root, { session, compact?, onNewAgent?(), openAgent?(id) }) → { refresh, destroy }
@@ -31,7 +31,7 @@ export function limitsOf(f) {
   return { v };
 }
 
-/** Grant our session signer on the Chord account's Solana wallet and record the limits. `call(method, path, body, headers)`
+/** Grant our session signer on the Receipts wallet and record the limits. `call(method, path, body, headers)`
  *  → { ok, j }. onPhase("approving") while the wallet asks. Throws in words (a cancel in the wallet included). */
 export async function enableGrant(call, limits, onPhase = () => {}) {
   const pv = window.askPrivy;
@@ -139,7 +139,7 @@ export function mountAutoTrade(root, deps = {}) {
     const pct = g.dailyUsd > 0 ? Math.min(100, (a.spentTodayUsd / g.dailyUsd) * 100) : 0;
     const autoSet = new Set(a.agents ?? []), bots = st.bots ?? [];
     const nOn = bots.filter((b) => autoSet.has(b.id)).length;
-    const head = `<div class="at-head"><b>Auto-trade</b><span class="at-pill on"><i></i>On</span><small title="Your Chord wallet signs through a session signer, within these limits">${esc(short(g.wallet))} · until ${day(g.expiresAt)}</small>
+    const head = `<div class="at-head"><b>Auto-trade</b><span class="at-pill on"><i></i>On</span><small title="Your Receipts wallet signs through a session signer, within these limits">${esc(short(g.wallet))} · until ${day(g.expiresAt)}</small>
       ${D.compact ? `<span class="at-sum">${usd(a.spentTodayUsd)} of ${usd(g.dailyUsd)} today · ${nOn} agent${nOn === 1 ? "" : "s"}</span><button type="button" class="at-btn" data-at="fold" aria-expanded="${st.open}">${st.open ? "Hide" : "Manage"}</button>` : ""}
       <button type="button" class="at-btn at-off" data-at="off"${st.busy ? " disabled" : ""} title="Stops auto-trade at once and takes the signer off your wallet">${st.busy === "disabling" ? "Turning off…" : "Turn off"}</button></div>`;
     if (D.compact && !st.open) return head + msg();
@@ -152,7 +152,7 @@ export function mountAutoTrade(root, deps = {}) {
   }
   function offHtml(a, g) {
     const pv = window.askPrivy?.state, signed = !!pv?.authenticated;
-    const head = `<div class="at-head"><b>Auto-trade</b><span class="at-pill"><i></i>Off</span><small>Your agents trade from your Chord wallet. No approval per trade.</small>
+    const head = `<div class="at-head"><b>Auto-trade</b><span class="at-pill"><i></i>Off</span><small>Your agents trade from your Receipts wallet. No approval per trade.</small>
       ${D.compact && !st.open ? `<button type="button" class="at-go" data-at="fold">Set up</button>` : ""}</div>`;
     if (D.compact && !st.open) return head;
     const why = g && !g.enabled && g.disabledReason && g.disabledReason !== "switched off" ? `<p class="at-msg">Was switched off: ${esc(g.disabledReason)}</p>` : "";
@@ -161,7 +161,7 @@ export function mountAutoTrade(root, deps = {}) {
     const n = bots.filter((b) => picks.has(b.id)).length;
     const label = st.busy === "approving" ? "Approve in your wallet…" : st.busy === "enabling" ? "Enabling…" : signed ? (n ? `Enable for ${n} agent${n === 1 ? "" : "s"}` : "Enable auto-trade") : "Sign in to enable";
     return `${head}<div class="at-form">${fld("perTradeUsd", "Per trade", "$", "USDC per trade, 1 to 100")}${fld("dailyUsd", "Per day", "$", "USDC a day, 1 to 500")}${fld("slippagePct", "Slippage", "%", "At most 3%")}${fld("days", "For", "days", "The signer expires after this many days")}</div>
-      ${list}<div class="at-cta"><button type="button" class="at-go big" data-at="${signed ? "on" : "signin"}"${st.busy ? " disabled" : ""}>${label}</button><small>${signed ? "One signature in your Chord wallet. Turn it off any time." : "Sign in with your Chord account. Its Solana wallet does the trades."}</small></div>${why}${msg()}`;
+      ${list}<div class="at-cta"><button type="button" class="at-go big" data-at="${signed ? "on" : "signin"}"${st.busy ? " disabled" : ""}>${label}</button><small>${signed ? "One signature in your Receipts wallet. Turn it off any time." : "Sign in with your Receipts account. Its Solana wallet does the trades."}</small></div>${why}${msg()}`;
   }
   function paint(force) {
     if (st.stopped) return;

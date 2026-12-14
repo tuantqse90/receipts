@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { addr } from "../bots/_testkit";
 import { parseStrategy, type TriggerOf } from "./schema";
-import { checkPrice, ConfluenceWindow, EdgeTrigger, graduationOf, LpEventSource, NewTokenSource, PriceHistory, resolveWallets, scheduleDue } from "./sources";
-import { fakeFetch, trade } from "./_testkit";
+import { checkPrice, ConfluenceWindow, EdgeTrigger, graduationOf, LpEventSource, NewTokenSource, PriceHistory, resolveWallets, scheduleDue, seedFromCandles, trendingMints } from "./sources";
+import { fakeFetch, fakeGecko, infoRow, noGecko, poolRow, sourced, trade } from "./_testkit";
 
 const [W1, W2, W3, W4] = [1, 2, 3, 4].map((i) => addr(200 + i));
 const [A, B, C, D, E] = [1, 2, 3, 4, 5].map((i) => addr(300 + i));
@@ -103,7 +103,7 @@ describe("wallets", () => {
   });
 });
 
-describe("new tokens / graduations (Chord's new-token board)", () => {
+describe("new tokens / graduations (fallback: Chord's new-token board)", () => {
   const row = (mint: string, dex: string, firstSeenS: number) => ({ token: mint, symbol: mint.slice(0, 3), name: null, priceUsd: 0.001, liquidityUsd: 30_000, marketCapUsd: 90_000, volume24hUsd: 9000, dex, pool: P1, firstSeen: firstSeenS });
 
   it("baseline first, then launches, curve → AMM moves, and AMM-first tokens looked up for a finished curve", async () => {
@@ -115,7 +115,7 @@ describe("new tokens / graduations (Chord's new-token board)", () => {
       [`/token/${D}?`]: { token: D, pools: [{ pool: P1, dex: "pumpswap", liquidityUsd: 50_000, firstSeen: nowS() - 100, lastTrade: nowS() }, { pool: P2, dex: "pumpfun", liquidityUsd: 0, firstSeen: nowS() - 900, lastTrade: nowS() - 120 }] },
       [`/token/${E}?`]: { token: E, pools: [{ pool: P1, dex: "meteora_damm_v2", liquidityUsd: 20_000, firstSeen: nowS() - 60, lastTrade: nowS() }] },
     });
-    const src = new NewTokenSource({ fetch: f, now: () => now });
+    const src = new NewTokenSource({ fetch: f, now: () => now, cgNewPools: async () => { throw new Error("CoinGecko off"); } });
     expect(await src.poll()).toEqual([]); // baseline: A was already there
     now += 30_000;
     boardRows = [row(A, "pumpswap", nowS() - 630), row(B, "pumpfun", nowS() - 20), row(C, "pumpfun", nowS() - 3 * 3600), row(D, "pumpswap", nowS() - 900), row(E, "meteora_damm_v2", nowS() - 60)];
@@ -138,7 +138,7 @@ describe("new tokens / graduations (Chord's new-token board)", () => {
     let now = T0;
     const pool = (mint: string, dex: string, createdMs: number, id: string) => ({ id, attributes: { name: "PEPE / SOL", address: id, pool_created_at: new Date(createdMs).toISOString(), reserve_in_usd: "12000", market_cap_usd: null, fdv_usd: "50000", base_token_price_usd: "0.0001" }, relationships: { base_token: { data: { id: `solana_${mint}` } }, dex: { data: { id: dex } } } });
     let gt = { data: [pool(A, "pump-fun", now - 60_000, "p1")] };
-    const src = new NewTokenSource({ fetch: fakeFetch({ "/tokens?sort=new": 503 }), now: () => now, geckoNewPools: async () => gt });
+    const src = new NewTokenSource({ fetch: fakeFetch({ "/tokens?sort=new": 503 }), now: () => now, cgNewPools: async () => { throw new Error("CoinGecko off"); }, geckoNewPools: async () => gt });
     expect(await src.poll()).toEqual([]);
     now += 60_000;
     const gradMint = `${B.slice(0, -4)}pump`;
@@ -156,6 +156,60 @@ describe("new tokens / graduations (Chord's new-token board)", () => {
     // a tiny AMM pool beside a live curve is not a graduation
     expect(graduationOf(v([{ pool: P1, dex: "pumpfun", liquidityUsd: 20_000, volumeUsd: 0, firstSeen: 100, lastTrade: 900 }, { pool: P2, dex: "pumpswap", liquidityUsd: 1000, volumeUsd: 0, firstSeen: 101, lastTrade: 901 }]))).toBeNull();
     expect(graduationOf(v([{ pool: P2, dex: "pumpswap", liquidityUsd: 9000, volumeUsd: 0, firstSeen: 101, lastTrade: 900 }]))).toBeNull();
+  });
+});
+
+describe("CoinGecko first: new pools, trending, seed", () => {
+  const pump = `${B.slice(0, -4)}pump`;
+  const row = (mint: string, dex: string, createdMs: number, pool: string) => poolRow({ mint, pool, dex, symbol: mint.slice(0, 3), createdAt: createdMs, liquidityUsd: 15_000, marketCapUsd: null, priceUsd: 0.0002 });
+  const chordBoom = fakeFetch({}); // any Chord / GeckoTerminal call = 599: must not be touched
+
+  it("NewTokenSource polls CoinGecko's new pools: baseline, launches, graduations, stale pools and repeats dropped; Chord is not called", async () => {
+    let now = T0;
+    let pools = [row(A, "pump-fun", now - 60_000, "pa")];
+    const src = new NewTokenSource({ fetch: chordBoom, now: () => now, cgNewPools: async () => pools, geckoNewPools: async () => { throw new Error("must not be called"); } });
+    expect(await src.poll()).toEqual([]); // baseline
+    now += 30_000;
+    pools = [row(A, "pump-fun", T0 - 60_000, "pa"), row(C, "pump-fun", now - 5_000, "pc"), row(pump, "pumpswap", now - 10_000, "pg"), row(D, "raydium", now - 3 * 3600_000, "pd")];
+    const evs = await src.poll();
+    expect(evs.map((e) => [e.mint, e.source, e.via])).toEqual([[C, "launch", "coingecko"], [pump, "graduation", "coingecko"]]);
+    expect(evs[0]).toMatchObject({ pool: "pc", dex: "pump-fun", liquidityUsd: 15_000, marketCapUsd: null, priceUsd: 0.0002, ts: now - 5_000 });
+    expect(src.lastVia).toBe("coingecko");
+    expect(await src.poll()).toEqual([]);
+    expect(chordBoom.calls).toEqual([]);
+  });
+
+  it("falls to Chord when CoinGecko cannot be read, and the error names both", async () => {
+    let now = T0;
+    const f = fakeFetch({ "/tokens?sort=new": { tokens: [] } });
+    const src = new NewTokenSource({ fetch: f, now: () => now, cgNewPools: async () => { throw new Error("CoinGecko answered 500"); } });
+    await src.poll();
+    expect(src.lastVia).toBe("chord");
+    expect(src.lastError).toMatch(/^CoinGecko new pools: CoinGecko answered 500/);
+  });
+
+  it("trendingMints: CoinGecko's trending pools without staking tokens; Chord's board only when CoinGecko fails or is empty", async () => {
+    const JITO = "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn";
+    const g = fakeGecko({ trendingPools: async () => sourced([row(A, "x", T0, "1"), row(JITO, "x", T0, "2"), row(B, "x", T0, "3"), row(C, "x", T0, "4")]) });
+    expect(await trendingMints(2, chordBoom, g)).toEqual([A, B]);
+    expect(chordBoom.calls).toEqual([]);
+    const board = fakeFetch({ "/tokens?sort=volume": { tokens: [{ token: D, volume24hUsd: 5 }, { token: E, volume24hUsd: 4 }] } });
+    expect(await trendingMints(5, board, noGecko)).toEqual([D, E]);
+    expect(await trendingMints(5, board, fakeGecko({ trendingPools: async () => sourced([]) }))).toEqual([D, E]);
+  });
+
+  it("seedFromCandles: the top pool's CoinGecko candles first (1-minute, closes at the candle's end); Chord's when CoinGecko has none", async () => {
+    const asked: unknown[] = [];
+    const g = fakeGecko({
+      topPool: async () => sourced(poolRow({ mint: A, pool: "PP" })),
+      ohlcv: async (pool, tf, agg, limit) => { asked.push([pool, tf, agg, limit]); return sourced([{ t: T0, o: 1, h: 1, l: 1, c: 1.5, v: 1 }, { t: T0 + MIN, o: 1, h: 1, l: 1, c: 1.6, v: 1 }]); },
+    });
+    expect(await seedFromCandles(A, 60, chordBoom, g)).toEqual([{ ts: T0 + MIN, p: 1.5 }, { ts: T0 + 2 * MIN, p: 1.6 }]);
+    expect(asked).toEqual([["PP", "minute", 1, 62]]);
+    expect(chordBoom.calls).toEqual([]);
+    expect((await seedFromCandles(A, 2000, chordBoom, g)) && asked[1]).toEqual(["PP", "minute", 5, 402]);
+    const chord = fakeFetch({ "/candles": { candles: [{ t: T0 / 1000, o: 1, h: 2, l: 1, c: 1.2 }] } });
+    expect(await seedFromCandles(A, 60, chord, noGecko)).toEqual([{ ts: T0 + MIN, p: 1.2 }]);
   });
 });
 

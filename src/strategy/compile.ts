@@ -28,7 +28,7 @@ type Trigger =
   | { type: "wallet_trade"; wallets: Wallets; side?: "buy" | "sell" | "any" /* default "buy" */; minUsd?: number }
   | { type: "confluence"; wallets: Wallets; minWallets: number /* 2–10 */; windowMin: number /* 1–240 */; side: "buy" | "sell" }
   | { type: "new_token"; source: "launch" | "graduation" | "any" }          // pump.fun / launchpad launches, bonding-curve graduations
-  | { type: "price"; mint: string /* a mint address, or "trending" (Chord's trending Solana tokens), or "held" (tokens the bot holds) */;
+  | { type: "price"; mint: string /* a mint address, or "trending" (Solana tokens trending on CoinGecko), or "held" (tokens the bot holds) */;
       op: "above" | "below" | "change_pct"; value: number /* above/below: USD price; change_pct: % (+15 = rise of 15 %, -20 = drop of 20 %) */;
       windowMin?: number /* change_pct window, 1–1440, default 60 */ }
   | { type: "schedule"; every: ${SCHEDULE_EVERY.map((x) => `"${x}"`).join(" | ")}; mint: string }   // DCA and timed buys
@@ -37,9 +37,10 @@ type Trigger =
 type Filter = { field: ${FILTER_FIELDS.map((x) => `"${x}"`).join(" | ")};
                 op: ">" | ">=" | "<" | "<=" | "between"; value: number | [number, number] /* the pair only with "between" */ }
   | { safety: ${SAFETY_CHECKS.map((x) => `"${x}"`).join(" | ")} };
-  // USD fields: liquidityUsd, marketCapUsd, fdvUsd, volume24hUsd · ageMin = minutes since the first pool · holders · top10Pct = % held by the
-  // top 10 · priceChange*Pct in % · organicScore 0–100 (Jupiter) · buyShare1hPct = % of the last hour's volume that was buys ·
-  // smartBuyers1h = smart traders that bought in the last hour
+  // USD fields: liquidityUsd, marketCapUsd, fdvUsd, volume24hUsd, volume1hUsd · ageMin = minutes since the token's main pool was created · holders ·
+  // top10Pct = % held by the top 10 · priceChange*Pct in % · organicScore 0–100 (Jupiter) · buyShare1hPct = % of the last hour's trades that
+  // were buys · buyers1h = unique wallets that bought in the last hour · gtScore 0–100 = CoinGecko's trust score ·
+  // smartBuyers1h = smart traders that bought in the last hour (market data comes from CoinGecko)
 type Action = { type: "buy"; usd: number /* 1–1000 */ } | { type: "sell"; pct: number /* 1–100 */ } | { type: "alert" } | { type: "webhook"; url: string /* public https */ };
 type Exits = { takeProfitPct?: number; stopLossPct?: number /* 1–99 */; trailingPct?: number /* 1–99, from the peak */; maxHoldMin?: number;
                sellWhen?: "followed_sells" /* only with wallet_trade / confluence */ };

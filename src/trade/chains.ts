@@ -19,7 +19,13 @@ export const EVM: Record<EvmChain, EvmDef> = {
   robinhood: { id: 4663, name: "Robinhood Chain", hex: "0x1237", native: { symbol: "ETH", name: "Ether", decimals: 18 }, explorer: "https://robinhoodchain.blockscout.com/tx/", rpc: "https://rpc.mainnet.chain.robinhood.com", pin: ["USDG", "WETH", "NVDA", "TSLA", "SPY"] },
   arc: { id: 5042, name: "Arc", hex: "0x13b2", native: null, explorer: "https://explorer.arc.io/tx/", rpc: "https://rpc.mainnet.arc.io", pin: ["USDC", "EURC", "cirBTC", "WETH"] },
 };
-export const TRADE_CHAINS: TradeChain[] = ["solana", "base", "bnb", "avalanche", "monad", "robinhood", "arc"];
+/** Chains the Trade view and the swap tool offer. Receipts trades Solana; TRADE_CHAINS=solana,base,… turns the EVM routes back on. */
+const ALL_CHAINS: TradeChain[] = ["solana", "base", "bnb", "avalanche", "monad", "robinhood", "arc"];
+export const TRADE_CHAINS: TradeChain[] = (() => {
+  const want = (process.env.TRADE_CHAINS ?? "solana").split(",").map((x) => x.trim().toLowerCase());
+  const on = ALL_CHAINS.filter((c) => want.includes(c));
+  return on.length ? on : ["solana"];
+})();
 export const isEvm = (c: string): c is EvmChain => c in EVM;
 
 /** verified: Jupiter's own mark (Solana only); the picker shows it next to the symbol */

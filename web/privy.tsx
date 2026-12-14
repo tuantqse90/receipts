@@ -117,22 +117,22 @@ function Bridge() {
     },
     addSolSigner: async (quorumId: string, policyIds: string[]) => {
       const address = solAddress?.address;
-      if (!authenticated || !address) throw new Error("Sign in with your Chord account first: auto-trade works on its Solana wallet.");
+      if (!authenticated || !address) throw new Error("Sign in with your Receipts account first: auto-trade works on its Solana wallet.");
       await addSigners({ address, signers: [{ signerId: quorumId, policyIds }] });
     },
     removeSolSigners: async () => {
       const address = solAddress?.address;
-      if (!authenticated || !address) throw new Error("Sign in with your Chord account to take the signer off your wallet.");
+      if (!authenticated || !address) throw new Error("Sign in with your Receipts account to take the signer off your wallet.");
       await removeSigners({ address });
     },
     evmProvider: async () => {
       const w = live.current.evmWallet;
-      if (!w) throw new Error("Your Chord wallet is still being set up. Try again in a few seconds.");
+      if (!w) throw new Error("Your Receipts wallet is still being set up. Try again in a few seconds.");
       return w.getEthereumProvider();
     },
     switchChain: async (id: number) => {
       const w = live.current.evmWallet;
-      if (!w) throw new Error("Your Chord wallet is still being set up.");
+      if (!w) throw new Error("Your Receipts wallet is still being set up.");
       await w.switchChain(id);
     },
     ensureSol: async () => {

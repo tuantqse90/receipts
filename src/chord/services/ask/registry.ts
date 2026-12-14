@@ -9,6 +9,7 @@
 //   timeoutMs — the tool's own deadline (default TOOL_TIMEOUT_MS); a slow tool answers {error} instead of holding the turn
 
 import { EXT_TOOL_META } from "./extTools";
+import { GECKO_META } from "../../../gecko";
 
 export type ToolGroup =
   | "chord" | "memory" | "journal" | "alerts" | "clarify" | "arc_market" | "arc_token" | "arc_wallet" | "trade" | "media"
@@ -162,6 +163,8 @@ export const TOOL_META: Record<string, ToolMeta> = {
   more_tools: { group: "clarify", label: "Opening the full toolbox" },
   // 2026-10-03 batches — one row per tool lives next to its runner (services/ask/extTools lists the families).
   ...EXT_TOOL_META,
+  // The CoinGecko-backed Solana tools (src/gecko).
+  ...GECKO_META,
 };
 
 const names = (f: (m: ToolMeta) => boolean) => new Set(Object.entries(TOOL_META).filter(([, m]) => f(m)).map(([n]) => n));

@@ -1,19 +1,22 @@
 // Trigger sources the bots engine does not have (src/bots/triggers.ts already delivers followed wallets' trades):
 //  · confluence  — a sliding window over wallet trades: one hit per token per window once ≥ minWallets distinct wallets did the side;
-//  · new tokens  — Chord's Solana board of tokens first seen in the last 24 h (GET /v1/chains/solana/tokens?sort=new): a token
-//                  that appears on its bonding curve (pump.fun / Meteora DBC / Raydium LaunchLab) is a launch; one whose main pool
-//                  moves from the curve to an AMM (or appears on an AMM with a finished curve behind it) is a graduation. When
-//                  Chord cannot be read: GeckoTerminal's new Solana pools, inside the box's GeckoTerminal budget;
-//  · price       — one batched Jupiter price call per tick for every price trigger (the runner makes it), a small in-memory
+//  · new tokens  — CoinGecko's new Solana pools (primary): a pool on a launchpad's curve (pump.fun, Meteora DBC, Raydium LaunchLab) is a
+//                  launch; a pump.fun token's first AMM pool is its graduation. Fallbacks, in order: Chord's board of tokens first seen
+//                  in the last 24 h (a token on its curve is a launch; one whose main pool moves from the curve to an AMM, or that
+//                  appears on an AMM with a finished curve behind it, is a graduation), then the public GeckoTerminal new pools;
+//  · price       — one batched price call per tick for every price trigger (the runner makes it: CoinGecko, Jupiter for what it
+//                  does not price), "trending" = CoinGecko's trending pools (Chord's volume board as fallback), a small in-memory
 //                  history per mint for change_pct over windowMin, edge-triggered (fires once, re-arms when it stops holding);
 //  · schedule    — a timer: due when the interval has passed since the last run (the first run right away);
 //  · LP events   — Chord /v1/chains/solana/lp/pool/:pool (hourly in / out) + /events: exodus = withdrawals > 2 × deposits in an
 //                  hour, large_remove / large_add = one event of at least minUsd (thresholds are applied per bot by the runner).
 import { QUOTE_MINTS } from "../bots/market";
+import type { PoolRow } from "../market";
 import { smartTraders } from "../bots/tape";
 import type { SourceTrade } from "../bots/types";
 import { extJson } from "../chord/services/ask/extHttp";
 import { AMM_DEXES, board, candles as chordCandles, LAUNCHPAD_DEXES, lpEvents, lpPool, tokenView, type Fetch, type TokenView } from "./chord";
+import { geckoApi, geckoSeed, GECKO, type GeckoApi } from "./gecko";
 import { EVERY_MS, type TriggerOf, type Wallets } from "./schema";
 
 const MIN = 60_000;
@@ -141,18 +144,25 @@ export class EdgeTrigger {
   forget(prefix: string): void { for (const k of this.on.keys()) if (k.startsWith(prefix)) this.on.delete(k); }
 }
 
-/** Older prices from Chord's candles (1-minute closes up to 1,000, 5-minute beyond), so change_pct does not wait a whole window. */
-export async function seedFromCandles(mint: string, windowMin: number, f?: Fetch): Promise<{ ts: number; p: number }[]> {
+/** Older prices from CoinGecko's candles of the token's top pool (1-minute closes up to 1,000, 5-minute beyond), so change_pct does not
+ *  wait a whole window; Chord's candles when CoinGecko has none for it (or cannot be read). */
+export async function seedFromCandles(mint: string, windowMin: number, f?: Fetch, api: GeckoApi = geckoApi): Promise<{ ts: number; p: number }[]> {
+  try { const pts = await geckoSeed(mint, windowMin, api); if (pts.length) return pts; } catch { /* Chord below */ }
   const tf = windowMin + 2 <= 1000 ? "1m" : "5m";
   const limit = tf === "1m" ? windowMin + 2 : Math.ceil(windowMin / 5) + 2;
   const cs = await chordCandles(mint, tf, limit, f);
   return cs.map((c) => ({ ts: c.t + (tf === "1m" ? 60_000 : 300_000), p: c.c }));
 }
 
-/** Chord's trending Solana tokens: the 24 h volume board without SOL / USDC / USDT and liquid-staking SOL. */
+/** Trending Solana tokens: CoinGecko's trending pools (1 h) without SOL / USDC / USDT and liquid-staking SOL; only when CoinGecko fails
+ *  or returns nothing, Chord's 24 h volume board. */
 const NOT_TRENDING = new Set([...QUOTE_MINTS, "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn", "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So"]);
 export const TRENDING_SIZE = 20;
-export async function trendingMints(limit = TRENDING_SIZE, f?: Fetch): Promise<string[]> {
+export async function trendingMints(limit = TRENDING_SIZE, f?: Fetch, api: GeckoApi = geckoApi): Promise<string[]> {
+  try {
+    const mints = (await api.trendingPools("1h")).data.map((p) => p.mint).filter((m) => !NOT_TRENDING.has(m)).slice(0, limit);
+    if (mints.length) return mints;
+  } catch { /* Chord below */ }
   const rows = await board("volume", 60, f);
   return rows.filter((r) => !NOT_TRENDING.has(r.mint)).slice(0, limit).map((r) => r.mint);
 }
@@ -168,12 +178,14 @@ export interface NewTokenEvent {
   mint: string; symbol: string | null; source: "launch" | "graduation";
   /** unix ms of the launch (first trade) or the graduation (the curve's last trade, or when the move was seen) */
   ts: number; firstSeen: number | null; dex: string | null; pool: string | null;
-  liquidityUsd: number | null; marketCapUsd: number | null; priceUsd: number | null; via: "chord" | "geckoterminal";
+  liquidityUsd: number | null; marketCapUsd: number | null; priceUsd: number | null; via: "coingecko" | "chord" | "geckoterminal";
 }
 export interface NewTokenDeps {
   fetch?: Fetch;
   now: () => number;
-  /** GeckoTerminal's new Solana pools (JSON:API), the fallback when Chord cannot be read. */
+  /** CoinGecko's new Solana pools, the primary poll. */
+  cgNewPools: () => Promise<PoolRow[]>;
+  /** GeckoTerminal's new Solana pools (JSON:API), the last fallback when neither CoinGecko nor Chord can be read. */
   geckoNewPools: () => Promise<any>;
 }
 /** A launch or graduation older than this when first seen is history, not a signal. */
@@ -181,30 +193,46 @@ export const FRESH_MS = 30 * MIN;
 const LOOKUPS_PER_POLL = 12;
 const GT = "https://api.geckoterminal.com/api/v2";
 
+const defaultCgNewPools = async () => (await geckoApi.newPools()).data;
 export const defaultGeckoNewPools = async () => (await extJson<any>("geckoterminal", `${GT}/networks/solana/new_pools?page=1&include=base_token,dex`, { ttlS: 60, staleS: 600, headers: { Accept: "application/json;version=20230203" }, timeoutMs: 8_000 })).data;
 
-/** Polls the new-token board. The first answer is the baseline (nothing fires for tokens that were already there). */
+/** pump.fun's own curve (and the other launchpads) = a launch; a pump.fun mint's first AMM pool = its graduation. `dex` is the id
+ *  CoinGecko / GeckoTerminal give the pool's venue. */
+function classifyPool(dex: string, mint: string): "launch" | "graduation" {
+  const launchpad = /pump-fun|pumpfun|launchlab|dbc|bonk|moonshot/i.test(dex) && !/pumpswap/i.test(dex);
+  return launchpad ? "launch" : /pump$/.test(mint) && /pumpswap|meteora|raydium/i.test(dex) ? "graduation" : "launch";
+}
+
+type PoolFeed = "coingecko" | "geckoterminal";
+/** Polls the new-token feeds: CoinGecko's new pools, else Chord's board, else GeckoTerminal's new pools. Each feed keeps its own
+ *  baseline (its first answer: nothing fires for tokens that were already there). */
 export class NewTokenSource {
   private d: NewTokenDeps;
   private seen = new Map<string, { dex: string | null; firstSeen: number | null; at: number }>();
   private pending = new Set<string>();
   private baseline = false;
-  private gtBaseline = false;
-  private gtSeen = new Map<string, number>();
+  private feeds: Record<PoolFeed, { baseline: boolean; seen: Map<string, number> }> = { coingecko: { baseline: false, seen: new Map() }, geckoterminal: { baseline: false, seen: new Map() } };
   lastError: string | null = null;
-  lastVia: "chord" | "geckoterminal" | null = null;
+  lastVia: "coingecko" | "chord" | "geckoterminal" | null = null;
 
   constructor(deps: Partial<NewTokenDeps> = {}) {
-    this.d = { now: () => Date.now(), geckoNewPools: defaultGeckoNewPools, ...deps };
+    this.d = { now: () => Date.now(), cgNewPools: defaultCgNewPools, geckoNewPools: defaultGeckoNewPools, ...deps };
   }
 
   async poll(): Promise<NewTokenEvent[]> {
+    try {
+      const out = await this.pollCoinGecko();
+      this.lastVia = "coingecko";
+      return out;
+    } catch (e0) {
+      this.lastError = `${GECKO} new pools: ${String((e0 as Error)?.message ?? e0).slice(0, 140)}`;
+    }
     try {
       const out = await this.pollChord();
       this.lastVia = "chord";
       return out;
     } catch (e) {
-      this.lastError = `Chord new-token board: ${String((e as Error)?.message ?? e).slice(0, 140)}`;
+      this.lastError += `; Chord new-token board: ${String((e as Error)?.message ?? e).slice(0, 140)}`;
       try {
         const out = await this.pollGecko();
         this.lastVia = "geckoterminal";
@@ -214,6 +242,28 @@ export class NewTokenSource {
         return [];
       }
     }
+  }
+
+  /** The pool feeds (CoinGecko, GeckoTerminal) share one rule: a pool seen once is never reported twice, only pools created in the
+   *  last FRESH_MS count, and the first answer of a feed is its baseline. */
+  private fromPools(feed: PoolFeed, rows: { mint: string; pool: string; dex: string; created: number | null; symbol: string | null; liquidityUsd: number | null; marketCapUsd: number | null; priceUsd: number | null }[]): NewTokenEvent[] {
+    const now = this.d.now(), st = this.feeds[feed], out: NewTokenEvent[] = [];
+    for (const r of rows) {
+      if (QUOTE_MINTS.has(r.mint) || r.created == null) continue;
+      const key = `${r.mint}|${r.pool}`;
+      if (st.seen.has(key)) continue;
+      st.seen.set(key, now);
+      if (!st.baseline || now - r.created > FRESH_MS) continue;
+      out.push({ mint: r.mint, symbol: r.symbol, source: classifyPool(r.dex, r.mint), ts: r.created, firstSeen: r.created, dex: r.dex || null, pool: r.pool || null, liquidityUsd: r.liquidityUsd, marketCapUsd: r.marketCapUsd, priceUsd: r.priceUsd, via: feed });
+    }
+    for (const [k, at] of st.seen) if (now - at > 6 * 3600_000) st.seen.delete(k);
+    st.baseline = true;
+    return out;
+  }
+
+  private async pollCoinGecko(): Promise<NewTokenEvent[]> {
+    const rows = await this.d.cgNewPools();
+    return this.fromPools("coingecko", rows.map((p) => ({ mint: p.mint, pool: p.pool, dex: p.dex ?? "", created: p.createdAt, symbol: p.symbol || null, liquidityUsd: p.liquidityUsd, marketCapUsd: p.marketCapUsd, priceUsd: p.priceUsd })));
   }
 
   private async pollChord(): Promise<NewTokenEvent[]> {
@@ -253,33 +303,18 @@ export class NewTokenSource {
   }
 
   private async pollGecko(): Promise<NewTokenEvent[]> {
-    const now = this.d.now();
     const j = await this.d.geckoNewPools();
-    const rows = Array.isArray(j?.data) ? j.data : [];
-    const out: NewTokenEvent[] = [];
-    for (const p of rows) {
+    const rows = (Array.isArray(j?.data) ? j.data : []).map((p: any) => {
       const a = p?.attributes ?? {}, rel = p?.relationships ?? {};
       const baseId = String(rel.base_token?.data?.id ?? "");
-      const mint = baseId.startsWith("solana_") ? baseId.slice(7) : "";
       const created = Date.parse(String(a.pool_created_at ?? ""));
-      if (!mint || QUOTE_MINTS.has(mint) || !Number.isFinite(created)) continue;
-      const key = `${mint}|${p?.id ?? ""}`;
-      if (this.gtSeen.has(key)) continue;
-      this.gtSeen.set(key, now);
-      if (!this.gtBaseline || now - created > FRESH_MS) continue;
-      const dex = String(rel.dex?.data?.id ?? "");
-      // pump.fun's own curve (and the other launchpads) = a launch; a pump.fun mint's first AMM pool = its graduation
-      const launchpad = /pump-fun|pumpfun|launchlab|dbc|bonk|moonshot/i.test(dex) && !/pumpswap/i.test(dex);
-      const source = launchpad ? "launch" : /pump$/.test(mint) && /pumpswap|meteora|raydium/i.test(dex) ? "graduation" : "launch";
       const name = typeof a.name === "string" ? a.name.split("/")[0].trim() : null;
-      out.push({
-        mint, symbol: name || null, source, ts: created, firstSeen: created, dex: dex || null, pool: typeof a.address === "string" ? a.address : null,
-        liquidityUsd: num(a.reserve_in_usd), marketCapUsd: num(a.market_cap_usd) ?? num(a.fdv_usd), priceUsd: num(a.base_token_price_usd), via: "geckoterminal",
-      });
-    }
-    for (const [k, at] of this.gtSeen) if (now - at > 6 * 3600_000) this.gtSeen.delete(k);
-    this.gtBaseline = true;
-    return out;
+      return {
+        mint: baseId.startsWith("solana_") ? baseId.slice(7) : "", pool: typeof a.address === "string" ? a.address : String(p?.id ?? ""), dex: String(rel.dex?.data?.id ?? ""), created: Number.isFinite(created) ? created : null,
+        symbol: name || null, liquidityUsd: num(a.reserve_in_usd), marketCapUsd: num(a.market_cap_usd) ?? num(a.fdv_usd), priceUsd: num(a.base_token_price_usd),
+      };
+    }).filter((r: { mint: string }) => r.mint);
+    return this.fromPools("geckoterminal", rows);
   }
 }
 const num = (v: unknown): number | null => (v == null || v === "" ? null : Number.isFinite(Number(v)) ? Number(v) : null);

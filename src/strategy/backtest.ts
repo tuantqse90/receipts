@@ -1,6 +1,6 @@
 // Backtest a strategy on real history, in the same result shape as the copy bot's (src/bots Backtest):
 //   wallet_trade / confluence — replay the followed wallets' swaps from Chord's tape (paged, newest 2,000 per wallet);
-//   price / schedule          — replay Chord candles of the mint (5-minute bars for 1 or 3 days, 15-minute for 7);
+//   price / schedule          — replay the candles of the mint's top pool, CoinGecko's first (Chord's as fallback; 5-minute bars for 1 or 3 days, 15-minute for 7);
 //   new_token                 — replay Chord's new-token board (tokens first seen in the last 24 h only) and graduations
 //                               read from each token's pools;
 //   lp_event                  — replay the LP tape of the watched pools (it starts when Chord began decoding liquidity).
@@ -8,14 +8,15 @@
 // fees or delay. Exits (TP / SL / trailing / max hold) walk the token's candles after the entry (the tape's trade prices when
 // there are none); followed_sells close at the followed sell's price. Limits are replayed exactly. Filters are applied only
 // where the history can give the value (smartBuyers1h from the replayed smart traders, ageMin of a new token); every other
-// filter is listed in `notes` as not applied. Open positions are marked at Jupiter's price now (else the last price seen).
-import { prices as jupPrices, QUOTE_MINTS } from "../bots/market";
+// filter is listed in `notes` as not applied. Open positions are marked at the current price (CoinGecko, else Jupiter; else the last price seen).
+import { prices as livePrices, QUOTE_MINTS } from "../bots/market";
 import { tokenTrades as tapeTokenTrades, toSource, walletTrades, type TapeRow } from "../bots/tape";
 import type { Backtest, SourceTrade } from "../bots/types";
 import {
   board, candles as chordCandles, lpEvents as chordLpEvents, lpPool as chordLpPool, tokenView as chordTokenView, AMM_DEXES, LAUNCHPAD_DEXES,
   type BoardRow, type Candle, type LpEventRow, type LpPoolView, type Timeframe, type TokenView, TF_MIN,
 } from "./chord";
+import { geckoCandles } from "./gecko";
 import { duration, FIELD_LABEL, fieldValue, money, SAFETY_LABEL } from "./explain";
 import { EVERY_MS, isFieldFilter, parseStrategy, StrategyInputError, type Strategy, type Trigger, type TriggerOf, type Wallets } from "./schema";
 import { ConfluenceWindow, graduationOf, resolveWallets as resolve, trendingMints } from "./sources";
@@ -36,7 +37,7 @@ export interface StrategyBacktest extends Backtest {
 
 export interface StrategyBacktestDeps {
   walletPage: (wallet: string, limit: number, beforeS: number | null) => Promise<TapeRow[]>;
-  /** a token's newest swaps (its price path when Chord has few candles for it) */
+  /** a token's newest swaps (its price path when there are few candles for it) */
   tokenTrades: (mint: string, limit: number) => Promise<TapeRow[]>;
   resolveWallets: (w: Wallets) => Promise<string[]>;
   candles: (mint: string, tf: Timeframe, limit: number) => Promise<Candle[]>;
@@ -48,10 +49,15 @@ export interface StrategyBacktestDeps {
   prices: (mints: string[]) => Promise<Map<string, number>>;
   now: () => number;
 }
+/** A token's candles: its top pool's on CoinGecko; Chord's only when CoinGecko has none for it or cannot be read. */
+async function candlesCgFirst(mint: string, tf: Timeframe, limit: number): Promise<Candle[]> {
+  try { const cs = await geckoCandles(mint, tf, limit); if (cs.length) return cs; } catch { /* Chord below */ }
+  return chordCandles(mint, tf, limit);
+}
 const defaults = (): StrategyBacktestDeps => ({
-  walletPage: walletTrades, tokenTrades: (m, l) => tapeTokenTrades(m, l), resolveWallets: (w) => resolve(w), candles: (m, tf, l) => chordCandles(m, tf, l), board: (s, l) => board(s, l),
+  walletPage: walletTrades, tokenTrades: (m, l) => tapeTokenTrades(m, l), resolveWallets: (w) => resolve(w), candles: candlesCgFirst, board: (s, l) => board(s, l),
   tokenView: (m, h) => chordTokenView(m, h), lpPool: (p, h) => chordLpPool(p, h), lpEvents: (p, l, b) => chordLpEvents(p, l, b),
-  trending: () => trendingMints(10), prices: jupPrices, now: () => Date.now(),
+  trending: () => trendingMints(10), prices: livePrices, now: () => Date.now(),
 });
 
 export const MAX_TRADES_PER_WALLET = 2000;
@@ -421,7 +427,7 @@ export async function backtestStrategy(strategy: unknown, days: unknown, deps: P
     } else if (t.mint === "held") { mints = []; notes.push("This trigger watches the tokens the bot holds; a backtest starts holding nothing, so there is nothing to replay."); }
     else mints = [t.mint];
     const series = await Promise.all(mints.map(async (m) => ({ m, bars: await barsFor(m) })));
-    for (const x of series) if (!x.bars.length) notes.push(`${short(x.m)}: Chord has no candles for it in the window.`);
+    for (const x of series) if (!x.bars.length) notes.push(`${short(x.m)}: no candles for it in the window.`);
     if (t.type === "schedule") {
       const bars = series[0]?.bars ?? [];
       const every = EVERY_MS[t.every];
@@ -452,7 +458,7 @@ export async function backtestStrategy(strategy: unknown, days: unknown, deps: P
         if (met && !was) await sim.signal({ ts: bar.end, mint: st.m, symbol: null, price: bar.c, source: synth(`price: ${detail}`, st.m, null, bar.end, bar.c) });
       }
     }
-    notes.push(`Prices are ${tf} candle closes of each token's main pool on Chord's tape; buys fill at the close with no slippage or fees.`);
+    notes.push(`Prices are ${tf} candle closes of each token's main pool (CoinGecko, Chord's candles where it has none); buys fill at the close with no slippage or fees.`);
   } else if (t.type === "new_token") {
     let rows: BoardRow[] = [];
     rows = await d.board("new", 200);
@@ -528,14 +534,14 @@ export async function backtestStrategy(strategy: unknown, days: unknown, deps: P
   }
 
   const mark = await sim.finish(now, d.prices);
-  if (sparsePaths) notes.push(`${sparsePaths} token${sparsePaths > 1 ? "s" : ""} had fewer than ${SPARSE_CANDLES} candles on Chord: ${sparsePaths > 1 ? "their" : "its"} exits were walked on the tape's trade prices too.`);
+  if (sparsePaths) notes.push(`${sparsePaths} token${sparsePaths > 1 ? "s" : ""} had fewer than ${SPARSE_CANDLES} candles: ${sparsePaths > 1 ? "their" : "its"} exits were walked on the tape's trade prices too.`);
   if (candleCapped) notes.push(`Exits were walked on candles for the first ${MAX_CANDLE_TOKENS} tokens bought; the others use the tape's trade prices.`);
   if (sim.notApplied.size) notes.push(`Not applied (they need live data): ${[...sim.notApplied].join(", ")}.`);
   if (s.action.type === "alert" || s.action.type === "webhook") {
     notes.push(sim.alerts ? `Would have alerted ${sim.alerts} time${sim.alerts > 1 ? "s" : ""} (first: ${sim.alertTimes.map(when).join(", ")}).` : "Would not have alerted in the window.");
   }
   if (s.action.type === "sell") notes.push("A sell action needs a position; a backtest starts holding nothing.");
-  if (sim.pos.size) notes.push(`${sim.pos.size} open position${sim.pos.size > 1 ? "s" : ""} marked at ${mark.jup ? `Jupiter's current price (${mark.jup})` : ""}${mark.jup && mark.last ? " and " : ""}${mark.last ? `the last price seen (${mark.last})` : ""}.`);
+  if (sim.pos.size) notes.push(`${sim.pos.size} open position${sim.pos.size > 1 ? "s" : ""} marked at ${mark.jup ? `the current price (${mark.jup})` : ""}${mark.jup && mark.last ? " and " : ""}${mark.last ? `the last price seen (${mark.last})` : ""}.`);
   if (sim.fills.length > MAX_FILLS_RETURNED) notes.push(`${sim.fills.length.toLocaleString("en-US")} fills in the replay; the newest ${MAX_FILLS_RETURNED} are listed.`);
 
   return {

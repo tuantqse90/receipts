@@ -63,6 +63,7 @@ const FIELDS = {
   liquidityUsd: ["Liquidity", "$"], marketCapUsd: ["Market cap", "$"], fdvUsd: ["FDV", "$"], volume24hUsd: ["Volume 24h", "$"], ageMin: ["Age", "min"],
   holders: ["Holders", ""], top10Pct: ["Top 10 holders", "%"], priceChange5mPct: ["Price change 5m", "%"], priceChange1hPct: ["Price change 1h", "%"],
   priceChange24hPct: ["Price change 24h", "%"], organicScore: ["Organic score", ""], buyShare1hPct: ["Buy share 1h", "%"], smartBuyers1h: ["Smart buyers 1h", ""],
+  volume1hUsd: ["Volume 1h", "$"], buyers1h: ["Buyers 1h", ""], gtScore: ["CoinGecko trust score", ""],
 };
 const OPS = [[">=", "at least"], [">", "above"], ["<=", "at most"], ["<", "below"], ["between", "between"]];
 const SAFETY = [["no_mint_authority", "No mint authority"], ["no_freeze_authority", "No freeze authority"], ["verified", "Verified token"], ["not_flagged", "Not flagged"]];
@@ -535,7 +536,7 @@ function trigHtml(t) {
     body = `<div class="b-grid">${segF("trigger.source", "Source", [["launch", "Launches"], ["graduation", "Graduations"], ["any", "Both"]])}</div>`;
   } else if (ty === "price") {
     const chg = t.op === "change_pct", mm = MINT_WORDS.includes(t.mint) ? t.mint : "one";
-    body = `<div class="bb-sub"><div class="bb-subh"><b>Token</b><div class="b-seg sm" role="group" aria-label="Token"><button type="button" data-bb="pmint" data-v="one" class="${mm === "one" ? "on" : ""}" aria-pressed="${mm === "one"}">One token</button><button type="button" data-bb="pmint" data-v="trending" class="${mm === "trending" ? "on" : ""}" aria-pressed="${mm === "trending"}" title="Every token on Chord's trending Solana board">Trending</button><button type="button" data-bb="pmint" data-v="held" class="${mm === "held" ? "on" : ""}" aria-pressed="${mm === "held"}" title="Every token the agent holds">Held</button></div></div>
+    body = `<div class="bb-sub"><div class="bb-subh"><b>Token</b><div class="b-seg sm" role="group" aria-label="Token"><button type="button" data-bb="pmint" data-v="one" class="${mm === "one" ? "on" : ""}" aria-pressed="${mm === "one"}">One token</button><button type="button" data-bb="pmint" data-v="trending" class="${mm === "trending" ? "on" : ""}" aria-pressed="${mm === "trending"}" title="Every Solana token trending on CoinGecko">Trending</button><button type="button" data-bb="pmint" data-v="held" class="${mm === "held" ? "on" : ""}" aria-pressed="${mm === "held"}" title="Every token the agent holds">Held</button></div></div>
       ${mm === "one" ? `<div class="bb-wide">${textF("trigger.mint", "Token mint", { ph: "Paste a token mint address", k: "addr", mono: true })}</div>` : `<small class="bb-err" data-err="trigger.mint"></small>`}</div>
       <div class="b-grid">${selF("trigger.op", "When the price", [["above", "goes above"], ["below", "goes below"], ["change_pct", "moves by %"]], { re: true })}
       ${chg ? numF("trigger.value", "Change", { suf: "%", neg: true, hint: "−20 = drop", tip: "Negative for a drop, e.g. -20" }) + numF("trigger.windowMin", "Within", { suf: "min", ph: "60" }) : numF("trigger.value", "Price", { pre: "$" })}</div>`;
@@ -792,7 +793,7 @@ function btHtml() {
       </div>
       <div class="bb-eq">${u.equityHtml(bt.equity, "Equity")}</div>
     </div>
-    <div class="bb-src"><span title="${esc(`Checked against ${SRC_OF[bt.trigger ?? obj(obj(S.st).trigger).type] ?? "Chord's Solana tape"}`)}">${ic("check", 2.2)}${esc(SRC_TAG[bt.trigger ?? obj(obj(S.st).trigger).type] ?? "Solana tape")}</span>${notes.length ? `<details class="ag-notes bb-more"><summary>${notes.length} note${notes.length === 1 ? "" : "s"}</summary><ul>${notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}</div>
+    <div class="bb-src"><span title="${esc(`Checked against ${SRC_OF[bt.trigger ?? obj(obj(S.st).trigger).type] ?? "the Solana wallet tape"}`)}">${ic("check", 2.2)}${esc(SRC_TAG[bt.trigger ?? obj(obj(S.st).trigger).type] ?? "Solana tape")}</span>${notes.length ? `<details class="ag-notes bb-more"><summary>${notes.length} note${notes.length === 1 ? "" : "s"}</summary><ul>${notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}</div>
     ${fills.length ? `<div class="b-sech"><h3>Fills</h3><small>${u.int(fills.length)}</small></div>${u.fillsTable(shown, null, fills.length > shown.length ? `<button type="button" class="b-more" data-bb="bt-all">All ${u.int(fills.length)}</button>` : "")}` : `<div class="b-none">No trades in this window</div>`}
   </div>`;
 }
@@ -800,7 +801,7 @@ const dTag = (d) => (Number(d) === 1 ? "24h" : `${Number(d)}d`);
 /** the source, in two words */
 const SRC_TAG = { wallet_trade: "Raw tape", confluence: "Raw tape", price: "Candles", schedule: "Candles", new_token: "New-token board", lp_event: "LP tape" };
 /** what the backtest replays, per trigger (src/strategy/backtest.ts) */
-const SRC_OF = { wallet_trade: "the raw Solana tape: every swap of the followed wallets", confluence: "the raw Solana tape: every swap of the smart traders", price: "Chord's candles of the token", schedule: "Chord's candles of the token", new_token: "Chord's new-token board and each token's pools", lp_event: "the LP tape of the watched pools" };
+const SRC_OF = { wallet_trade: "the raw Solana tape: every swap of the followed wallets", confluence: "the raw Solana tape: every swap of the smart traders", price: "CoinGecko candles of the token's main pool", schedule: "CoinGecko candles of the token's main pool", new_token: "Chord's new-token board and each token's pools", lp_event: "the LP tape of the watched pools" };
 async function runBacktest() {
   if (S.btBusy || !S.st) return;
   if (S.jsonErr) return setMsg("Fix the JSON", true);

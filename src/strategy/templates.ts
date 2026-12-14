@@ -33,11 +33,11 @@ const RAW: { id: string; title: string; oneLine: string; risk: string; strategy:
   {
     id: "graduation-sniper",
     title: "Graduation sniper",
-    oneLine: "Buys $10 of a token right after it graduates from its bonding curve, when it already has depth and holders.",
+    oneLine: "Buys $10 of a new Solana pool from CoinGecko right after the token graduates from its bonding curve, when it already has depth and holders.",
     risk: "Most graduated tokens fade within hours; a fast stop loss is the only thing standing between you and a rug.",
     strategy: {
       version: 1, name: "Graduation sniper",
-      description: "Catch bonding-curve graduations that already look like real markets.",
+      description: "Catch new CoinGecko pools of tokens that just graduated and already look like real markets.",
       trigger: { type: "new_token", source: "graduation" },
       filters: [
         { field: "liquidityUsd", op: ">=", value: 20_000 }, { field: "holders", op: ">=", value: 150 },
@@ -80,11 +80,11 @@ const RAW: { id: string; title: string; oneLine: string; risk: string; strategy:
   {
     id: "momentum",
     title: "Momentum",
-    oneLine: "Buys $15 of a trending Solana token up 15 % in an hour, when buyers lead and at least 2 smart traders bought it; rides it with a 15 % trailing stop.",
+    oneLine: "Buys $15 of a token trending on CoinGecko that is up 15 % in an hour, when buyers lead and at least 2 smart traders bought it; rides it with a 15 % trailing stop.",
     risk: "Momentum buys after the move: a reversal right after the entry hits the trailing stop at a loss.",
     strategy: {
       version: 1, name: "Momentum",
-      description: "Ride trending tokens that smart money is buying.",
+      description: "Ride tokens trending on CoinGecko that smart money is buying.",
       trigger: { type: "price", mint: "trending", op: "change_pct", value: 15, windowMin: 60 },
       filters: [{ field: "buyShare1hPct", op: ">=", value: 60 }, { field: "smartBuyers1h", op: ">=", value: 2 }],
       action: { type: "buy", usd: 15 },

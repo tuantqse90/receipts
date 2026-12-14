@@ -1,7 +1,9 @@
-// What the bots read from Jupiter (keyless ≈ 30 calls a minute for the whole box, so everything is cached and batched):
-// token facts (liquidity, mint / freeze authority) cached 10 min per mint, USD prices cached 30 s and fetched for many
-// mints in one call, and paper quotes through the app's own solQuote (identical asks inside 5 s share one quote).
+// What the bots read for market data. USD prices: CoinGecko first (30 mints a call), Jupiter's /price/v3 only for the mints
+// CoinGecko did not price, cached 30 s. From Jupiter (keyless ≈ 30 calls a minute for the whole box, so everything is cached
+// and batched): token facts (liquidity, mint / freeze authority) cached 10 min per mint, and paper quotes through the app's own
+// solQuote (identical asks inside 5 s share one quote): fills stay simulated against a real Jupiter route.
 import { solQuote } from "../trade/solana";
+import { tokenPrices as cgPrices } from "../market";
 import { KNOWN_MINTS } from "../solana/tokens";
 
 export const SOL_MINT = "So11111111111111111111111111111111111111112";
@@ -63,7 +65,7 @@ export async function tokenInfo(mint: string): Promise<TokenInfo | null> {
         icon: typeof t.icon === "string" ? t.icon : null,
       } : null;
       infoCache.set(mint, { at: Date.now(), v });
-      if (v?.usdPrice != null) priceCache.set(mint, { at: Date.now(), v: v.usdPrice });
+      if (v?.usdPrice != null) priceCache.set(mint, { at: Date.now(), v: v.usdPrice, src: "Jupiter" });
       return v;
     } catch (e) {
       const err = String((e as Error)?.message ?? e).slice(0, 160);
@@ -84,21 +86,29 @@ export function knownSymbol(mint: string): string | null {
 
 const PRICE_TTL = 30_000;
 const PRICE_STALE = 10 * 60_000;
-const priceCache = new Map<string, { at: number; v: number | null }>();
+const priceCache = new Map<string, { at: number; v: number | null; src?: "CoinGecko" | "Jupiter" }>();
 
-/** USD prices for many mints in as few calls as possible (50 ids a call), each cached 30 s; on a failed refresh the last
- *  price up to 10 min old is served. Mints Jupiter does not price are left out of the answer. */
+/** USD prices for many mints in as few calls as possible, each cached 30 s: CoinGecko first (30 mints a call), Jupiter (50 ids a
+ *  call) only for the mints CoinGecko did not price or when it cannot be read; on a failed refresh the last price up to 10 min old
+ *  is served. Mints nobody prices are left out of the answer. */
 export async function prices(mints: string[]): Promise<Map<string, number>> {
   const now = Date.now();
   const want = [...new Set(mints)];
-  const stale = want.filter((m) => { const h = priceCache.get(m); return !h || now - h.at >= PRICE_TTL; });
+  let stale = want.filter((m) => { const h = priceCache.get(m); return !h || now - h.at >= PRICE_TTL; });
+  if (stale.length) {
+    try {
+      const cg = await cgPrices(stale);
+      for (const [m, q] of cg.data) priceCache.set(m, { at: Date.now(), v: q.priceUsd, src: "CoinGecko" });
+      stale = stale.filter((m) => !cg.data.has(m));
+    } catch { /* Jupiter prices them all */ }
+  }
   for (let i = 0; i < stale.length; i += 50) {
     const ids = stale.slice(i, i + 50);
     try {
       const j = await jupGet<Record<string, { usdPrice?: unknown } | null>>(`/price/v3?ids=${ids.join(",")}`);
       for (const m of ids) {
         const v = numOrNull(j?.[m]?.usdPrice);
-        priceCache.set(m, { at: Date.now(), v: v != null && v > 0 ? v : null });
+        priceCache.set(m, { at: Date.now(), v: v != null && v > 0 ? v : null, src: "Jupiter" });
       }
     } catch { /* keep what we had */ }
   }
@@ -108,6 +118,11 @@ export async function prices(mints: string[]): Promise<Map<string, number>> {
     if (h?.v != null && Date.now() - h.at < PRICE_STALE) out.set(m, h.v);
   }
   return out;
+}
+/** Who priced the mint last ("CoinGecko" | "Jupiter"), so a reason can name the source of its number. Null = unknown. */
+export function priceSource(mint: string): "CoinGecko" | "Jupiter" | null {
+  const h = priceCache.get(mint);
+  return h?.v != null && Date.now() - h.at < PRICE_STALE ? h.src ?? null : null;
 }
 /** The cached price, no call (null when unknown or older than 10 min). */
 export function cachedPrice(mint: string): number | null {

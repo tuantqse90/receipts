@@ -9,6 +9,7 @@ export {
 } from "./schema";
 export { TEMPLATES, getTemplate, listTemplates, type Template } from "./templates";
 export { SYSTEM_PROMPT, compileStrategy, extractJson, type CompileResult } from "./compile";
+export { GECKO, geckoApi, geckoCandles, geckoPrices, geckoSeed, geckoTrending, type GeckoApi } from "./gecko";
 export { explainStrategy, filterText } from "./explain";
 export {
   ConfluenceWindow, EdgeTrigger, LpEventSource, NewTokenSource, PriceHistory, checkPrice, graduationOf, resolveWallets, scheduleDue, seedFromCandles, trendingMints,

@@ -1,25 +1,30 @@
-// One token snapshot for the filters: what Jupiter knows (liquidity, market cap / FDV, holders, top-10 share, price changes,
-// organic score, mint / freeze authority, verified, flagged) plus Chord's tape (its own 24 h volume / liquidity / changes as a
-// fallback, and over the last hour: the buy share and the smart traders buying). Only the sources the filters need are read;
-// each answer is cached 60 s per mint (failures 20 s). A field no source can give stays null and its filter FAILS CLOSED with
-// the reason "unknown <field>".
+// One token snapshot for the filters. CoinGecko is the primary source: the token's top pool (liquidity, market cap / FDV, volumes,
+// age, price changes, buy share, buyers, price), its token info (holders, top-10 share, trust score, mint / freeze authority) and
+// its smart buyers. Jupiter stands in for what CoinGecko does not know (and alone gives the organic score, verified and flagged),
+// then Chord's token view and tape. Only the sources the filters need are read; each answer is cached 60 s per mint (failures
+// 20 s). A field no source can give stays null and its filter FAILS CLOSED with the reason "unknown <field>".
 import { http } from "../bots/market";
 import { smartTraders } from "../bots/tape";
 import type { Trader } from "../bots/types";
+import type { PoolRow, TokenInfo as CgTokenInfo } from "../market";
 import { tokenTraders, tokenView, type Fetch, type TokenTrader, type TokenView } from "./chord";
 import { fieldValue, FIELD_LABEL, SAFETY_LABEL } from "./explain";
+import { geckoApi, GECKO, type GeckoApi } from "./gecko";
 import { isFieldFilter, type Filter, type FilterField, type SafetyCheck } from "./schema";
 
-export type SnapshotSource = "jupiter" | "chordToken" | "chordTraders";
+export type SnapshotSource = "cgPool" | "cgInfo" | "cgSmart" | "jupiter" | "chordToken" | "chordTraders";
 export interface TokenSnapshot {
   mint: string; symbol: string | null; at: number; priceUsd: number | null;
   liquidityUsd: number | null; marketCapUsd: number | null; fdvUsd: number | null; volume24hUsd: number | null; ageMin: number | null;
   holders: number | null; top10Pct: number | null; priceChange5mPct: number | null; priceChange1hPct: number | null; priceChange24hPct: number | null;
   organicScore: number | null; buyShare1hPct: number | null; smartBuyers1h: number | null;
+  volume1hUsd: number | null; buyers1h: number | null; gtScore: number | null;
   /** true / false as the source says; null = unknown */
   safety: { mintAuthorityDisabled: boolean | null; freezeAuthorityDisabled: boolean | null; verified: boolean | null; flagged: boolean | null };
-  /** where each known field came from */
+  /** where each known field came from ("CoinGecko", "jupiter", "chordToken", "chordTraders") */
   from: Partial<Record<FilterField | "safety", string>>;
+  /** where each known safety check came from (a reason names it) */
+  safetyFrom?: Partial<Record<SafetyCheck, string>>;
   errors: string[];
 }
 
@@ -28,8 +33,10 @@ export interface SnapshotDeps {
   now: () => number;
   /** the smart-traders board (Chord, cached 60 s) */
   smart: (days: 1 | 3 | 7, limit: number) => Promise<Trader[]>;
+  /** CoinGecko: the primary source of every market field */
+  gecko: GeckoApi;
 }
-const defaults = (): SnapshotDeps => ({ fetch: http, now: () => Date.now(), smart: smartTraders });
+const defaults = (): SnapshotDeps => ({ fetch: http, now: () => Date.now(), smart: smartTraders, gecko: geckoApi });
 
 const TTL = 60_000;
 const ERR_TTL = 20_000;
@@ -73,21 +80,23 @@ export async function jupiterToken(mint: string, f: Fetch = http): Promise<any |
   return Array.isArray(list) ? list.find((x: any) => x?.id === mint) ?? null : null;
 }
 
-/** Which source gives each field first, and which one stands in when it cannot. */
-const PRIMARY: Record<FilterField, SnapshotSource> = {
-  liquidityUsd: "jupiter", marketCapUsd: "jupiter", fdvUsd: "jupiter", volume24hUsd: "jupiter", ageMin: "jupiter", holders: "jupiter", top10Pct: "jupiter",
-  priceChange5mPct: "jupiter", priceChange1hPct: "jupiter", priceChange24hPct: "jupiter", organicScore: "jupiter", buyShare1hPct: "chordTraders", smartBuyers1h: "chordTraders",
+/** Where each field is read, in order: CoinGecko, then Jupiter, then Chord's token view / tape (where a mapping exists). */
+const CHAIN: Record<FilterField, SnapshotSource[]> = {
+  liquidityUsd: ["cgPool", "jupiter", "chordToken"], marketCapUsd: ["cgPool", "jupiter", "chordToken"], fdvUsd: ["cgPool", "jupiter"],
+  volume24hUsd: ["cgPool", "jupiter", "chordToken"], ageMin: ["cgPool", "jupiter", "chordToken"], holders: ["cgInfo", "jupiter"], top10Pct: ["cgInfo", "jupiter"],
+  priceChange5mPct: ["cgPool", "jupiter"], priceChange1hPct: ["cgPool", "jupiter", "chordToken"], priceChange24hPct: ["cgPool", "jupiter", "chordToken"],
+  organicScore: ["jupiter"], buyShare1hPct: ["cgPool", "jupiter", "chordTraders"], smartBuyers1h: ["cgSmart", "chordTraders"],
+  volume1hUsd: ["cgPool"], buyers1h: ["cgPool"], gtScore: ["cgInfo"],
 };
-const FALLBACK: Partial<Record<FilterField, SnapshotSource>> = {
-  liquidityUsd: "chordToken", marketCapUsd: "chordToken", volume24hUsd: "chordToken", ageMin: "chordToken", priceChange1hPct: "chordToken", priceChange24hPct: "chordToken", buyShare1hPct: "jupiter",
-};
+const LABEL: Record<SnapshotSource, string> = { cgPool: GECKO, cgInfo: GECKO, cgSmart: GECKO, jupiter: "jupiter", chordToken: "chordToken", chordTraders: "chordTraders" };
+const ERR_NAME = (s: SnapshotSource) => (s.startsWith("cg") ? GECKO : s === "jupiter" ? "Jupiter" : "Chord's tape");
 
-/** The fields the filters read (safety checks read Jupiter). */
-export function fieldsOf(filters: Filter[]): { fields: Set<FilterField>; safety: boolean } {
-  const fields = new Set<FilterField>();
+/** The fields the filters read, and the safety checks asked for (the authorities are CoinGecko's to answer first; verified / flagged are Jupiter's). */
+export function fieldsOf(filters: Filter[]): { fields: Set<FilterField>; safety: boolean; checks: Set<SafetyCheck> } {
+  const fields = new Set<FilterField>(), checks = new Set<SafetyCheck>();
   let safety = false;
-  for (const f of filters) { if (isFieldFilter(f)) fields.add(f.field); else safety = true; }
-  return { fields, safety };
+  for (const f of filters) { if (isFieldFilter(f)) fields.add(f.field); else { safety = true; checks.add(f.safety); } }
+  return { fields, safety, checks };
 }
 
 const SMART_SET_TTL = 60_000;
@@ -108,20 +117,35 @@ async function smartWallets(d: SnapshotDeps): Promise<Set<string>> {
 export async function buildSnapshot(mint: string, opts: { filters?: Filter[]; deps?: Partial<SnapshotDeps> } = {}): Promise<TokenSnapshot> {
   const d = { ...defaults(), ...opts.deps };
   const now = d.now();
-  const want = opts.filters ? fieldsOf(opts.filters) : { fields: new Set(Object.keys(PRIMARY) as FilterField[]), safety: true };
+  const want = opts.filters ? fieldsOf(opts.filters) : { fields: new Set(Object.keys(CHAIN) as FilterField[]), safety: true, checks: new Set<SafetyCheck>(["no_mint_authority", "no_freeze_authority", "verified", "not_flagged"]) };
   const snap: TokenSnapshot = {
     mint, symbol: null, at: now, priceUsd: null, liquidityUsd: null, marketCapUsd: null, fdvUsd: null, volume24hUsd: null, ageMin: null, holders: null, top10Pct: null,
     priceChange5mPct: null, priceChange1hPct: null, priceChange24hPct: null, organicScore: null, buyShare1hPct: null, smartBuyers1h: null,
+    volume1hUsd: null, buyers1h: null, gtScore: null,
     safety: { mintAuthorityDisabled: null, freezeAuthorityDisabled: null, verified: null, flagged: null }, from: {}, errors: [],
   };
   const got = new Map<SnapshotSource, Promise<unknown>>();
   const read = (s: SnapshotSource): Promise<unknown> => {
     let p = got.get(s);
     if (!p) {
-      p = (s === "jupiter" ? cached(`jup:${mint}`, now, () => jupiterToken(mint, d.fetch))
-        : s === "chordToken" ? cached(`tok:${mint}`, now, () => tokenView(mint, 2, d.fetch))
-          : cached(`trd:${mint}`, now, () => tradersHour(mint, d))).catch((e) => {
-        snap.errors.push(`${s === "jupiter" ? "Jupiter" : "Chord's tape"}: ${String((e as Error)?.message ?? e).slice(0, 140)}`);
+      const load = (): Promise<unknown> => {
+        switch (s) {
+          case "cgPool": return cached(`cgp:${mint}`, now, async () => (await d.gecko.topPool(mint)).data);
+          case "cgInfo": return cached(`cgi:${mint}`, now, async () => (await d.gecko.tokenInfo(mint)).data);
+          case "cgSmart": return cached(`cgs:${mint}`, now, async () => {
+            // the pool is passed when it was read anyway; without it smartBuyers1h looks the top pool up itself (cached by the client)
+            const pool = got.has("cgPool") ? ((await got.get("cgPool")) as PoolRow | null | undefined)?.pool : undefined;
+            const n = await d.gecko.smartBuyers1h(mint, pool);
+            if (n == null) throw new Error("smart buyers could not be read");
+            return n;
+          });
+          case "jupiter": return cached(`jup:${mint}`, now, () => jupiterToken(mint, d.fetch));
+          case "chordToken": return cached(`tok:${mint}`, now, () => tokenView(mint, 2, d.fetch));
+          case "chordTraders": return cached(`trd:${mint}`, now, () => tradersHour(mint, d));
+        }
+      };
+      p = load().catch((e) => {
+        snap.errors.push(`${ERR_NAME(s)}: ${String((e as Error)?.message ?? e).slice(0, 140)}`);
         return undefined;
       });
       got.set(s, p);
@@ -131,35 +155,77 @@ export async function buildSnapshot(mint: string, opts: { filters?: Filter[]; de
   const value = async (field: FilterField, s: SnapshotSource): Promise<number | null> => {
     const v = await read(s);
     if (v == null) return null;
-    return s === "jupiter" ? fromJupiter(field, v, now) : s === "chordToken" ? fromChordToken(field, v as TokenView, now) : fromTraders(field, v as TraderHour);
+    switch (s) {
+      case "cgPool": return fromPool(field, v as PoolRow, now);
+      case "cgInfo": return fromInfo(field, v as CgTokenInfo);
+      case "cgSmart": return field === "smartBuyers1h" ? (v as number) : null;
+      case "jupiter": return fromJupiter(field, v, now);
+      case "chordToken": return fromChordToken(field, v as TokenView, now);
+      case "chordTraders": return fromTraders(field, v as TraderHour);
+    }
   };
 
   await Promise.all([...want.fields].map(async (field) => {
-    let v = await value(field, PRIMARY[field]);
-    let src: SnapshotSource = PRIMARY[field];
-    if (v == null && FALLBACK[field]) { v = await value(field, FALLBACK[field]!); src = FALLBACK[field]!; }
-    if (v != null) { snap[field] = v; snap.from[field] = src; }
+    for (const src of CHAIN[field]) {
+      const v = await value(field, src);
+      if (v != null) { snap[field] = v; snap.from[field] = LABEL[src]; return; }
+    }
   }));
   if (want.safety) {
-    const j = (await read("jupiter")) as any;
-    if (j) {
-      snap.safety = {
-        mintAuthorityDisabled: b(j.audit?.mintAuthorityDisabled), freezeAuthorityDisabled: b(j.audit?.freezeAuthorityDisabled),
-        // Jupiter marks verified tokens (isVerified / the "verified" tag) and suspicious ones (audit.isSus); absent = not
-        verified: j.isVerified === true || (Array.isArray(j.tags) && j.tags.includes("verified")),
-        flagged: j.audit?.isSus === true,
-      };
-      snap.from.safety = "jupiter";
-    }
+    // mint / freeze authority: CoinGecko first, Jupiter fills what CoinGecko does not know; verified / flagged are Jupiter's
+    const info = want.checks.has("no_mint_authority") || want.checks.has("no_freeze_authority") ? ((await read("cgInfo")) as CgTokenInfo | undefined) : undefined;
+    const cgMint = info?.noMintAuthority ?? null, cgFreeze = info?.noFreezeAuthority ?? null;
+    const needJup = want.checks.has("verified") || want.checks.has("not_flagged") || (want.checks.has("no_mint_authority") && cgMint == null) || (want.checks.has("no_freeze_authority") && cgFreeze == null);
+    const j = needJup ? ((await read("jupiter")) as any) : undefined;
+    const jMint = j ? b(j.audit?.mintAuthorityDisabled) : null, jFreeze = j ? b(j.audit?.freezeAuthorityDisabled) : null;
+    snap.safety = {
+      mintAuthorityDisabled: cgMint ?? jMint, freezeAuthorityDisabled: cgFreeze ?? jFreeze,
+      // Jupiter marks verified tokens (isVerified / the "verified" tag) and suspicious ones (audit.isSus); absent = not
+      verified: j ? j.isVerified === true || (Array.isArray(j.tags) && j.tags.includes("verified")) : null,
+      flagged: j ? j.audit?.isSus === true : null,
+    };
+    const sf: Partial<Record<SafetyCheck, string>> = {};
+    if (snap.safety.mintAuthorityDisabled != null) sf.no_mint_authority = cgMint != null ? GECKO : "jupiter";
+    if (snap.safety.freezeAuthorityDisabled != null) sf.no_freeze_authority = cgFreeze != null ? GECKO : "jupiter";
+    if (snap.safety.verified != null) sf.verified = "jupiter";
+    if (snap.safety.flagged != null) sf.not_flagged = "jupiter";
+    snap.safetyFrom = sf;
+    const used = new Set(Object.values(sf));
+    if (used.size) snap.from.safety = [...used].join(" + ");
   }
-  for (const s of ["jupiter", "chordToken"] as const) {
+  for (const s of ["cgPool", "jupiter", "chordToken"] as const) {
     if (!got.has(s)) continue;
     const v = (await got.get(s)) as any;
     if (!v) continue;
-    snap.symbol ??= typeof v.symbol === "string" ? v.symbol : null;
+    snap.symbol ??= typeof v.symbol === "string" && v.symbol ? v.symbol : null;
     snap.priceUsd ??= n(s === "jupiter" ? v.usdPrice : v.priceUsd);
   }
   return snap;
+}
+
+function fromPool(field: FilterField, p: PoolRow, now: number): number | null {
+  switch (field) {
+    case "liquidityUsd": return p.liquidityUsd;
+    case "marketCapUsd": return p.marketCapUsd; // never FDV: null stays null
+    case "fdvUsd": return p.fdvUsd;
+    case "volume24hUsd": return p.volumeUsd.h24;
+    case "volume1hUsd": return p.volumeUsd.h1;
+    case "ageMin": return p.createdAt != null ? Math.max(0, (now - p.createdAt) / 60_000) : null;
+    case "priceChange5mPct": return p.change.m5;
+    case "priceChange1hPct": return p.change.h1;
+    case "priceChange24hPct": return p.change.h24;
+    case "buyShare1hPct": return p.buyShare1hPct;
+    case "buyers1h": return p.tx.h1.buyers;
+    default: return null;
+  }
+}
+function fromInfo(field: FilterField, t: CgTokenInfo): number | null {
+  switch (field) {
+    case "holders": return t.holders;
+    case "top10Pct": return t.top10Pct;
+    case "gtScore": return t.gtScore;
+    default: return null;
+  }
 }
 
 function fromJupiter(field: FilterField, j: any, now: number): number | null {
@@ -229,6 +295,8 @@ const SAFETY_FAIL: Record<SafetyCheck, string> = {
   no_mint_authority: "the mint authority is live (more can be minted)", no_freeze_authority: "the freeze authority is live (holders can be frozen)",
   verified: "not verified on Jupiter", not_flagged: "flagged as suspicious on Jupiter",
 };
+/** snap.from label → how a reason names the source */
+const SRC_NAME: Record<string, string> = { [GECKO]: GECKO, jupiter: "Jupiter", chordToken: "Chord", chordTraders: "Chord" };
 const OP_TEXT: Record<string, string> = { ">": "above", ">=": "at least", "<": "below", "<=": "at most" };
 
 /** The first filter that says no (in the strategy's order), with the value it saw; a value no source gave fails closed. */
@@ -237,7 +305,7 @@ export function evaluateFilters(filters: Filter[], snap: TokenSnapshot): FilterV
     if (!isFieldFilter(f)) {
       const ok = SAFETY_READ[f.safety](snap.safety);
       if (ok === null) return { pass: false, filter: f, field: f.safety, value: null, reason: `unknown ${f.safety}` };
-      if (!ok) return { pass: false, filter: f, field: f.safety, value: false, reason: `${SAFETY_LABEL[f.safety]}: ${SAFETY_FAIL[f.safety]}` };
+      if (!ok) { const src = snap.safetyFrom?.[f.safety]; return { pass: false, filter: f, field: f.safety, value: false, reason: `${SAFETY_LABEL[f.safety]}: ${SAFETY_FAIL[f.safety]}${src === GECKO ? ` (${GECKO})` : ""}` }; }
       continue;
     }
     const v = snap[f.field];
@@ -252,7 +320,8 @@ export function evaluateFilters(filters: Filter[], snap: TokenSnapshot): FilterV
       ok = f.op === ">" ? v > x : f.op === ">=" ? v >= x : f.op === "<" ? v < x : v <= x;
       want = `${OP_TEXT[f.op]} ${fieldValue(f.field, x)}`;
     }
-    if (!ok) return { pass: false, filter: f, field: f.field, value: v, reason: `${FIELD_LABEL[f.field]} ${fieldValue(f.field, v)} (needs ${want})` };
+    const src = SRC_NAME[snap.from[f.field] ?? ""];
+    if (!ok) return { pass: false, filter: f, field: f.field, value: v, reason: `${FIELD_LABEL[f.field]} ${fieldValue(f.field, v)}${src ? ` on ${src}` : ""} (needs ${want})` };
   }
   return { pass: true };
 }

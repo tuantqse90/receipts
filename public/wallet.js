@@ -3,7 +3,7 @@
 // Holdings / Activity. Deposit = the address + a QR drawn here, or USDC on six EVM chains → USDC on Solana through Relay
 // (quote → the EVM wallet signs → status until it lands). Withdraw = the server builds the transfer, the wallet signs, the
 // server relays only what it built. Convert = the Jupiter lane of the Trade tab (/v1/trade/*), inline.
-// API: /v1/wallet/* (src/walletRoutes.ts) + /v1/trade/*. Signers: the Chord account (Privy: window.askPrivy) or a browser
+// API: /v1/wallet/* (src/walletRoutes.ts) + /v1/trade/*. Signers: the Receipts account (Privy: window.askPrivy) or a browser
 // extension (Phantom / Solflare / Backpack; MetaMask / Rabby for deposits), the way trade.js does it. Nothing moves until the
 // person's own wallet signs. Hash routes: #wallet · #wallet/deposit · #wallet/deposit/evm · #wallet/withdraw · #wallet/convert ·
 // #wallet/activity (panel changes replace the entry; app.js pushes #wallet when the view opens).
@@ -272,7 +272,7 @@ export function initWallet(deps) {
   root = $("walletv");
   if (!root || root.dataset.ready) return;
   root.dataset.ready = "1";
-  root.innerHTML = `<div class="wl-wrap"><header class="wl-head"><div class="wl-ttl"><h1>Wallet</h1><span class="wl-chip">${solMark(13)}Solana</span>${note("<p>A Solana wallet whose keys stay with you: the Chord account's embedded wallet (Privy) or a browser extension. Every transfer is built here, shown to you, and signed by your wallet; this site never holds keys or funds.</p><p>Balances are read from the chain, priced by Jupiter.</p>", "About the wallet")}</div><button type="button" class="wl-btn sm" data-act="refresh" title="Read the balances again">${ic("refresh")}Refresh</button></header><div id="wlBody"></div></div>`;
+  root.innerHTML = `<div class="wl-wrap"><header class="wl-head"><div class="wl-ttl"><h1>Wallet</h1><span class="wl-chip">${solMark(13)}Solana</span>${note("<p>A Solana wallet whose keys stay with you: the Receipts account's embedded wallet (Privy) or a browser extension. Every transfer is built here, shown to you, and signed by your wallet; this site never holds keys or funds.</p><p>Balances are read from the chain, priced by Jupiter.</p>", "About the wallet")}</div><button type="button" class="wl-btn sm" data-act="refresh" title="Read the balances again">${ic("refresh")}Refresh</button></header><div id="wlBody"></div></div>`;
   root.addEventListener("click", onClick);
   root.addEventListener("input", onInput);
   root.addEventListener("keydown", (e) => { if (e.key === "Escape") root.querySelectorAll("details.wl-i[open]").forEach((d) => d.removeAttribute("open")); });
@@ -294,7 +294,7 @@ export function openWallet(sub) {
   refresh();
 }
 
-/** Called by the page whenever the Chord account changes (signed in, wallet created, signed out). */
+/** Called by the page whenever the Receipts account changes (signed in, wallet created, signed out). */
 let lastKey = "";
 export function privyChanged() {
   if (!root) return;
@@ -364,7 +364,7 @@ function renderBody() {
           <button type="button" class="wl-pill" data-copy="${esc(a)}" title="Copy ${esc(a)}">${solMark(15)}<span class="wl-mono">${esc(short(a, 5, 5))}</span>${ic("copy")}</button>
           ${evm ? `<button type="button" class="wl-evm" data-copy="${esc(evm)}" title="Copy ${esc(evm)}"><span>EVM</span><span class="wl-mono">${esc(short(evm, 6, 4))}</span>${ic("copy")}</button>` : ""}
         </div>
-        <div class="wl-src">${kind === "privy" ? "Chord wallet" : esc(S.ext?.name ?? "Browser wallet")}${S.ext && PV()?.authenticated && PV()?.sol ? `<button type="button" class="wl-link" data-act="switch-signer">${kind === "privy" ? `Use ${esc(S.ext.name)}` : "Use Chord wallet"}</button>` : kind === "ext" ? `<button type="button" class="wl-link" data-act="disconnect">Disconnect</button>` : ""}</div>
+        <div class="wl-src">${kind === "privy" ? "Receipts wallet" : esc(S.ext?.name ?? "Browser wallet")}${S.ext && PV()?.authenticated && PV()?.sol ? `<button type="button" class="wl-link" data-act="switch-signer">${kind === "privy" ? `Use ${esc(S.ext.name)}` : "Use Receipts wallet"}</button>` : kind === "ext" ? `<button type="button" class="wl-link" data-act="disconnect">Disconnect</button>` : ""}</div>
       </div>
       <div class="wl-total" id="wlTotal"></div>
       <div class="wl-actions" role="group" aria-label="Wallet actions">
@@ -403,7 +403,7 @@ function signedOutHtml(s) {
   const exts = solExtensions();
   const extBtns = exts.map(([n]) => `<button type="button" class="wl-btn" data-connect="${esc(n)}">Connect ${esc(n)}</button>`).join("");
   if (s?.authenticated && !s.sol) {
-    return `<section class="wl-card wl-empty">${solMark(34)}<h2>Create your Solana wallet</h2><p>Your Chord account has an EVM wallet${s.evm ? ` <span class="wl-mono">${esc(short(s.evm, 6, 4))}</span>` : ""}. Add its Solana wallet to deposit, send and convert here.</p><button type="button" class="wl-cta" data-act="create-sol">Create Solana wallet</button><p class="wl-msg" id="wlMsg"></p></section>`;
+    return `<section class="wl-card wl-empty">${solMark(34)}<h2>Create your Solana wallet</h2><p>Your Receipts account has an EVM wallet${s.evm ? ` <span class="wl-mono">${esc(short(s.evm, 6, 4))}</span>` : ""}. Add its Solana wallet to deposit, send and convert here.</p><button type="button" class="wl-cta" data-act="create-sol">Create Solana wallet</button><p class="wl-msg" id="wlMsg"></p></section>`;
   }
   const privy = D.privyConfigured?.();
   return `<section class="wl-card wl-empty">${solMark(34)}<h2>Your Solana wallet</h2><p>${privy ? "Sign in to open a Solana wallet you hold the keys to." : "Connect a Solana wallet to see it here."}</p>
@@ -567,9 +567,9 @@ function paintEvm() {
   const el = $("wlEvm"); if (!el) return;
   const who = evmAddr();
   const privyOn = PV()?.authenticated && PV()?.evm;
-  const modes = `<div class="wl-from"><span class="wl-lbl">Pay from</span>${privyOn ? `<button type="button" class="wl-opt${S.evm.mode !== "browser" ? " on" : ""}" data-evm="privy">Chord wallet <span class="wl-mono">${esc(short(PV().evm, 6, 4))}</span></button>` : ""}<button type="button" class="wl-opt${S.evm.mode === "browser" ? " on" : ""}" data-evm="browser">${S.evm.browser ? `Browser wallet <span class="wl-mono">${esc(short(S.evm.browser, 6, 4))}</span>` : "Browser wallet"}</button></div>`;
+  const modes = `<div class="wl-from"><span class="wl-lbl">Pay from</span>${privyOn ? `<button type="button" class="wl-opt${S.evm.mode !== "browser" ? " on" : ""}" data-evm="privy">Receipts wallet <span class="wl-mono">${esc(short(PV().evm, 6, 4))}</span></button>` : ""}<button type="button" class="wl-opt${S.evm.mode === "browser" ? " on" : ""}" data-evm="browser">${S.evm.browser ? `Browser wallet <span class="wl-mono">${esc(short(S.evm.browser, 6, 4))}</span>` : "Browser wallet"}</button></div>`;
   if (!who) {
-    el.innerHTML = modes + `<p class="wl-line dim">${privyOn ? "" : D.privyConfigured?.() ? "Sign in to pay from your Chord wallet, or connect MetaMask / Rabby. " : "Connect MetaMask or Rabby. "}USDC on Base, Arbitrum, Ethereum, Optimism, Polygon or BNB Chain arrives as USDC on Solana.</p>`;
+    el.innerHTML = modes + `<p class="wl-line dim">${privyOn ? "" : D.privyConfigured?.() ? "Sign in to pay from your Receipts wallet, or connect MetaMask / Rabby. " : "Connect MetaMask or Rabby. "}USDC on Base, Arbitrum, Ethereum, Optimism, Polygon or BNB Chain arrives as USDC on Solana.</p>`;
     return;
   }
   const e = S.evm;
@@ -658,10 +658,10 @@ function stepper(listId) {
 }
 
 async function evmProvider() { return S.evm.mode === "browser" ? window.ethereum : window.askPrivy.evmProvider(); }
-/** Puts the EVM wallet on `src`'s chain. The Chord wallet switches through Privy; a browser wallet is asked (and taught the chain). */
+/** Puts the EVM wallet on `src`'s chain. The Receipts wallet switches through Privy; a browser wallet is asked (and taught the chain). */
 async function ensureEvmChain(src, required) {
   if (S.evm.mode !== "browser") {
-    try { await window.askPrivy.switchChain(src.chainId); } catch (e) { if (required) throw new Error(`Your Chord wallet cannot switch to ${src.name} yet. Use a browser wallet for this chain.`); }
+    try { await window.askPrivy.switchChain(src.chainId); } catch (e) { if (required) throw new Error(`Your Receipts wallet cannot switch to ${src.name} yet. Use a browser wallet for this chain.`); }
     return window.askPrivy.evmProvider();
   }
   const eth = window.ethereum;
@@ -1085,7 +1085,7 @@ async function connectExt(name) {
 async function pickEvm(mode) {
   if (mode === "privy") { S.evm.mode = "privy"; S.evm.quote = null; paintEvm(); loadEvm(); return; }
   try {
-    if (!window.ethereum) throw new Error("No EVM wallet in this browser. Install MetaMask or Rabby, or use the Chord wallet.");
+    if (!window.ethereum) throw new Error("No EVM wallet in this browser. Install MetaMask or Rabby, or use the Receipts wallet.");
     const [a] = await window.ethereum.request({ method: "eth_requestAccounts" });
     S.evm.browser = a; S.evm.mode = "browser"; S.evm.quote = null; paintEvm(); loadEvm();
   } catch (err) { const el = $("wlEvmQ") ?? $("wlEvm"); if (el) el.insertAdjacentHTML("beforeend", `<p class="wl-warn">${esc(plainErr(err))}</p>`); }

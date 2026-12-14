@@ -10,13 +10,14 @@ import { isPubkey } from "../solana/tokens";
 export const MAX_LIST_WALLETS = 10;
 export const MAX_FILTERS = 12;
 export const MAX_LP_TARGETS = 10;
-/** price.mint keywords: Chord's trending Solana tokens, or the tokens the bot holds. */
+/** price.mint keywords: the Solana tokens trending on CoinGecko, or the tokens the bot holds. */
 export const PRICE_MINT_KEYWORDS = ["trending", "held"] as const;
 
 export const TRIGGER_TYPES = ["wallet_trade", "confluence", "new_token", "price", "schedule", "lp_event"] as const;
 export const FILTER_FIELDS = [
   "liquidityUsd", "marketCapUsd", "fdvUsd", "volume24hUsd", "ageMin", "holders", "top10Pct",
   "priceChange5mPct", "priceChange1hPct", "priceChange24hPct", "organicScore", "buyShare1hPct", "smartBuyers1h",
+  "volume1hUsd", "buyers1h", "gtScore",
 ] as const;
 export const FILTER_OPS = [">", ">=", "<", "<=", "between"] as const;
 export const SAFETY_CHECKS = ["no_mint_authority", "no_freeze_authority", "verified", "not_flagged"] as const;

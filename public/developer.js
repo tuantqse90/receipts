@@ -1,4 +1,4 @@
-// Developer console (Chord's /developer layout): signed out = the pitch, a sign-in with the Chord account and one live call;
+// Developer console (Chord's /developer layout): signed out = the pitch, a sign-in with the Receipts account and one live call;
 // signed in = Overview · API keys · Usage · Account. The API reference is open to everyone. Keys are created and revoked
 // through /v1/dev/* with the person's Privy access token; a new key is shown once.
 const $ = (id) => document.getElementById(id);
@@ -47,7 +47,7 @@ async function signIn() {
   const b = $("signin"); if (b) { b.disabled = true; b.textContent = "Loading…"; }
   try { const p = await loadPrivy(); await p.whenReady(); if (!p.state.authenticated) p.login(); }
   catch (e) { const m = $("signinMsg"); if (m) m.textContent = e.message; }
-  finally { if (b) { b.disabled = false; b.textContent = "Sign in with your Chord account"; } }
+  finally { if (b) { b.disabled = false; b.textContent = "Sign in with your Receipts account"; } }
 }
 
 // ── pieces ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -150,8 +150,8 @@ function signedOut() {
     <section class="dpitch">
       <span class="dmark">${MARK}</span>
       <h1>Developer<br>console</h1>
-      <p class="dlead">One key, every endpoint. Sign in with your Chord account, create a key, and your first call is one curl away. ${cfg?.pay?.unlimited ? "Asks are unlimited while the hackathon runs." : ""}</p>
-      ${cfg?.privy ? `<button class="dprimary" id="signin" type="button">Sign in with your Chord account</button><p class="dfine" id="signinMsg">Email sign-in, the same account as getchord.xyz. No card, no forms.</p>` : `<p class="dfine">Sign-in is not set up on this server; every endpoint still answers with X-Session or X-Payment.</p>`}
+      <p class="dlead">One key, every endpoint. Sign in with your Receipts account, create a key, and your first call is one curl away. ${cfg?.pay?.unlimited ? "Asks are unlimited while the hackathon runs." : ""}</p>
+      ${cfg?.privy ? `<button class="dprimary" id="signin" type="button">Sign in with your Receipts account</button><p class="dfine" id="signinMsg">Email sign-in. No card, no forms.</p>` : `<p class="dfine">Sign-in is not set up on this server; every endpoint still answers with X-Session or X-Payment.</p>`}
       <div class="dfacts">
         <div><b>${cfg?.pay?.unlimited ? "Unlimited" : "Free asks"}</b><span>${cfg?.pay?.unlimited ? "Every ask is free right now, keyed or not" : `${cfg?.pay?.freeAsks ?? 0} per session, then pay per ask`}</span></div>
         <div><b>No key needed</b><span>Send X-Session, or pay per call with X-Payment: a USDC or ADA transfer, checked on-chain</span></div>
@@ -165,7 +165,7 @@ function signedOut() {
 
 function sidebar(tab) {
   return `<aside class="dside">${TABS.map(([id, label, path]) => `<a href="${path}" data-nav class="${id === tab ? "on" : ""}">${label}</a>${id === "reference" && tab === "reference" ? refIndex() : ""}`).join("")}
-    <div class="dwho"><small>Signed in</small><b>${esc(pstate?.email ?? "Chord account")}</b><button type="button" id="signout">Sign out</button></div></aside>`;
+    <div class="dwho"><small>Signed in</small><b>${esc(pstate?.email ?? "Receipts account")}</b><button type="button" id="signout">Sign out</button></div></aside>`;
 }
 function stat(label, value, sub = "") { return `<div class="dstat"><small>${label}</small><b>${value}</b>${sub ? `<span>${sub}</span>` : ""}</div>`; }
 
@@ -202,22 +202,32 @@ function accountTab() {
   const s = pstate ?? {};
   const row = (k, v) => `<div class="dkv"><small>${k}</small><span class="mono">${v ? esc(v) : "—"}</span></div>`;
   return `<h1>Account</h1><div class="dpanel">${row("Email", s.email)}${row("Account id", account?.owner)}${row("EVM wallet", s.evm)}${row("Solana wallet", s.sol)}${row("Plan", account?.plan ? `${account.plan.label} · ${account.plan.note}` : null)}</div>
-    <p class="dmuted">The same Chord account and wallet as getchord.xyz/ask. Keys stay with Privy; this site never sees them.</p>`;
+    <p class="dmuted">Keys stay with Privy. This site never sees them.</p>`;
 }
 
 // ── reference (open to everyone) ─────────────────────────────────────────────────────────────────────────────────────
 const REF = [
   ["Ask", [
     ["POST", "/v1/ask", "The analyst. Body { question, history? }. Answers as server-sent events: status and step for each lookup (with its source), thinking, draft (the answer as it is written), answer (text, sources, follow-ups, charts, price chips), done. Auth: Authorization: Bearer <key>, or X-Session, or X-Payment: solana:<signature> | cardano:<txhash>.", null],
-    ["GET", "/v1/suggest?cat=crypto", "Suggested questions from live data. cat: crypto, macro, stocks, trending, solana, picks, tokens, holders, wallets, trade, chains, payments, chord.", "/v1/suggest?cat=crypto"],
+    ["GET", "/v1/suggest?cat=trending", "Suggested questions built from live CoinGecko data. cat: trending, new, solana, agents.", "/v1/suggest?cat=trending"],
     ["GET", "/v1/config", "What this server runs: tools and their sources, chains, payment terms.", "/v1/config"],
     ["GET", "/v1/session", "Free asks and credits left on a session. Header X-Session.", null],
     ["POST", "/v1/pay", "Redeem a payment for credits. Body { chain: solana | cardano, ref }. Each transaction counts once.", null],
   ]],
+  ["Market", [
+    ["GET", "/v1/market/strip", "SOL and the largest Solana tokens: price, 24 h change and a 7-day line. Data by CoinGecko.", "/v1/market/strip"],
+    ["GET", "/v1/market/trending?window=1h", "Pools trending on Solana, one row per token: price, liquidity, FDV, volume, price change and buys against sells for 5m, 1h, 6h and 24h. window: 5m, 1h, 6h, 24h.", "/v1/market/trending?window=1h"],
+    ["GET", "/v1/market/new", "The newest Solana pools, newest first.", "/v1/market/new"],
+    ["GET", "/v1/market/smart", "Smart money now: trending tokens their own top traders are buying again.", "/v1/market/smart"],
+    ["GET", "/v1/market/token/:mint", "One token: its main pool, its five deepest pools, holders, top-10 share, authorities, CoinGecko trust score.", `/v1/market/token/${SOL}`],
+    ["GET", "/v1/market/token/:mint/top-traders", "The token's 50 most profitable traders by realized PnL.", null],
+    ["GET", "/v1/market/pool/:pool/ohlcv?tf=minute&aggregate=5", "A pool's candles, oldest first. tf: minute, hour, day.", null],
+    ["GET", "/v1/market/usage", "CoinGecko calls since this server started, per endpoint.", "/v1/market/usage"],
+  ]],
   ["Trade", [
-    ["GET", "/v1/trade/chains", "Swap chains: Solana (Jupiter) and Base, BNB Chain, Avalanche, Monad, Robinhood Chain, Arc (Chord's router).", "/v1/trade/chains"],
-    ["GET", "/v1/trade/tokens?chain=base&q=usdc", "Token list for a chain; q searches symbol, name or address.", "/v1/trade/tokens?chain=base&q=usdc"],
-    ["GET", "/v1/trade/quote?chain=solana&in=…&out=…&amount=5", "Best route. amount in whole tokens; slippageBps (default 50). On EVM chains add taker=<wallet> to get the unsigned transaction, the approval to send first and a simulation from that wallet.", `/v1/trade/quote?chain=solana&in=${USDC}&out=${SOL}&amount=5&slippageBps=50`],
+    ["GET", "/v1/trade/chains", "Swap chains this server offers: Solana, routed through Jupiter.", "/v1/trade/chains"],
+    ["GET", "/v1/trade/tokens?chain=solana&q=usdc", "Token list; q searches symbol, name or address.", "/v1/trade/tokens?chain=solana&q=usdc"],
+    ["GET", "/v1/trade/quote?chain=solana&in=…&out=…&amount=5", "Best route. amount in whole tokens; slippageBps (default 50).", `/v1/trade/quote?chain=solana&in=${USDC}&out=${SOL}&amount=5&slippageBps=50`],
     ["POST", "/v1/trade/sol/build", "Solana: turn a quote into a transaction for a wallet. Body { quoteId, user }. Sign it in the wallet.", null],
     ["POST", "/v1/trade/sol/send", "Solana: relay a signed transaction. Only transactions this server built are accepted. Body { transaction } (base64).", null],
     ["GET", "/v1/trade/sol/status?sig=…", "Solana: confirmation status of a sent swap.", null],
@@ -226,7 +236,7 @@ const REF = [
     ["GET", "/v1/agents/stats", "Every public agent right now: live count, paper trades and skips in 24 h, paper PnL, best agent, fastest reaction to a followed wallet.", "/v1/agents/stats"],
     ["GET", "/v1/agents/board?window=today", "The leaderboard: PnL in the window (today, 7d, all) and all-time, equity sparkline, win rate, copies, template. No owners.", "/v1/agents/board?window=today"],
     ["GET", "/v1/agents/feed", "Server-sent events: every public agent's buy, sell, skip (with the check that said no) and LP move as it happens, with the trigger in words and the reaction time. A 50-item backlog on connect.", null],
-    ["GET", "/v1/agents/smart-now", "Tokens Solana smart traders bought in the last 15 minutes: wallets, dollars in, price move since the first buy.", "/v1/agents/smart-now"],
+    ["GET", "/v1/agents/smart-now", "Trending tokens their own most profitable traders bought again in the last 15 minutes (CoinGecko top traders and pool trades): wallets, dollars in, price move since the first buy.", "/v1/agents/smart-now"],
     ["GET", "/v1/agents/templates", "Ready strategies with their own 3-day replay (PnL, trades, win rate) and how many agents run each.", "/v1/agents/templates"],
     ["POST", "/v1/agents", "Start an agent (paper). Body { type: copy | alert | lp | custom, name?, params }. custom: params { strategy } from /v1/strategies; lp: { pool, amountUsd, preset }. Auth: Bearer <key> or X-Session; 5 agents per account.", null],
     ["GET", "/v1/agents", "Your agents with live stats.", null],
@@ -243,7 +253,7 @@ const REF = [
     ["POST", "/v1/strategies/compile", "Words in, a validated Strategy JSON out (trigger, filters, action, exits, limits) with one plain line per block and the questions still open. Body { text }.", null],
     ["POST", "/v1/strategies/validate", "Check a strategy: defaults filled, or errors that name the block and field. Body { strategy }.", null],
     ["GET", "/v1/strategies/templates", "The template gallery as Strategy JSON with their plain-words explanation.", "/v1/strategies/templates"],
-    ["POST", "/v1/strategies/backtest", "Replay a strategy on Chord's Solana tape and candles over 1, 3 or 7 days: signals, trades, skips, PnL, win rate, drawdown, equity, notes on what could not be replayed. Body { strategy, days }.", null],
+    ["POST", "/v1/strategies/backtest", "Replay a strategy over 1, 3 or 7 days on CoinGecko candles and the Solana wallet tape: signals, trades, skips, PnL, win rate, drawdown, equity, notes on what could not be replayed. Body { strategy, days }.", null],
   ]],
   ["Chats", [
     ["POST", "/v1/share", "Store a chat for a public link. Body { title, turns }. Returns { id, url }.", null],

@@ -316,7 +316,7 @@ html, body { background: var(--bg); }
   .cat.on { background: var(--fg); color: var(--ink); }
   .cat.on i { color: var(--ink); }
   .sugs { max-width: 1120px; gap: 12px; margin-top: 16px; }
-  .sug { padding: 20px 22px; border: 0; border-radius: 18px; background: var(--card); font-size: 16.5px; line-height: 1.4; letter-spacing: -.01em; }
+  .sug, .sug:first-child { padding: 20px 22px; border: 0; border-radius: 18px; background: var(--card); font-size: 16.5px; line-height: 1.4; letter-spacing: -.01em; }
   .sug:hover { background: var(--secondary); }
 
   .tradev { padding: clamp(40px, 7vh, 100px) 24px 56px; }

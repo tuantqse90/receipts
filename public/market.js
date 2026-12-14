@@ -61,7 +61,7 @@ function trendRow(r, i) {
   return `<div class="cg-tr">
     <span class="cg-rk">${i + 1}</span>
     <span class="tlogo b-tl ag-lg"><b>${esc(String(r.symbol).slice(0, 2).toUpperCase())}</b>${r.image ? `<img src="${esc(r.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}</span>
-    <span class="cg-nm"><a href="https://www.geckoterminal.com/solana/pools/${encodeURIComponent(r.pool)}" target="_blank" rel="noopener" title="${esc(`${r.tokenName ?? r.symbol} · ${r.mint}`)}"><b>${esc(r.symbol)}</b></a><small>${esc(r.dexName ?? "")}${r.createdAt ? ` · ${age(r.createdAt)}` : ""}</small></span>
+    <span class="cg-nm"><a href="https://www.geckoterminal.com/solana/pools/${encodeURIComponent(r.pool)}" target="_blank" rel="noopener" title="${esc(`${r.tokenName ?? r.symbol} · ${r.mint}`)}"><b>${esc(r.symbol)}</b></a><small title="${esc(`${r.dexName ?? ""}${r.createdAt ? `, pool opened ${age(r.createdAt)} ago` : ""}`)}">${esc(r.dexName ?? "")}</small></span>
     <span class="cg-px">${price(r.priceUsd)}<small>${usd(r.volumeUsd?.[T.win])} vol</small></span>
     <span class="cg-bs" title="${share}% of ${b + s} trades were buys"><i style="width:${share}%"></i></span>
     <span class="cg-ch ${dir(c)}">${pct(c)}</span>

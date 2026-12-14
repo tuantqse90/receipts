@@ -174,6 +174,8 @@ export async function strip(): Promise<Sourced<StripCoin[]>> {
   return { data: rows, source: r.source, at: r.source.at };
 }
 
+/** A buy smaller than this says nothing about conviction. */
+const DUST_USD = 10;
 export interface SmartToken { mint: string; symbol: string | null; logo: string | null; wallets: number; usdIn: number; firstBuyAt: number; priceUsd: number | null; movePct: number | null; pool: string }
 /**
  * Smart money right now, from CoinGecko alone: for the tokens trending this hour, the token's own most profitable
@@ -187,7 +189,7 @@ export async function smartNow(windowMin = 15, tokens = 8): Promise<{ windowMin:
     try {
       const [top, trades] = await Promise.all([topTraders(p.mint), poolTrades(p.pool)]);
       const smart = new Set(top.data.filter((t) => (t.realizedUsd ?? 0) > 0).map((t) => t.wallet));
-      const buys = trades.data.filter((t) => t.side === "buy" && t.at >= since && smart.has(t.wallet));
+      const buys = trades.data.filter((t) => t.side === "buy" && t.at >= since && (t.usd ?? 0) >= DUST_USD && smart.has(t.wallet));
       if (!buys.length) return null;
       sources.push(top.source, trades.source);
       const first = buys.reduce((a, b) => (b.at < a.at ? b : a));
@@ -207,6 +209,6 @@ export async function smartBuyers1h(mint: string, pool?: string | null): Promise
     const [top, trades] = await Promise.all([topTraders(mint), poolTrades(p)]);
     const smart = new Set(top.data.filter((t) => (t.realizedUsd ?? 0) > 0).map((t) => t.wallet));
     const since = Date.now() - 3_600_000;
-    return new Set(trades.data.filter((t) => t.side === "buy" && t.at >= since && smart.has(t.wallet)).map((t) => t.wallet)).size;
+    return new Set(trades.data.filter((t) => t.side === "buy" && t.at >= since && (t.usd ?? 0) >= DUST_USD && smart.has(t.wallet)).map((t) => t.wallet)).size;
   } catch { return null; }
 }

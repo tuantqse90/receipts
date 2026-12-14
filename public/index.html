@@ -39,7 +39,7 @@
       <label class="search"><i data-i="search"></i><input id="chatSearch" placeholder="Search chats" autocomplete="off"></label>
       <div class="threads" id="threads"></div>
       <p class="sidenote">Your chats stay in this browser.</p>
-      <div class="sidecard" id="cardPay" hidden><b><i data-i="coins"></i>Pay per ask</b><span id="cardPayText">Free asks, then USDC or ADA, checked on-chain.</span></div>
+      <div class="sidecard" id="cardPay" hidden><b><i data-i="coins"></i>Pay per ask</b><span id="cardPayText">Free asks, then USDC, checked on-chain.</span></div>
       <div class="sidecard"><b><i data-i="activity"></i>Live chain reads</b><span id="cardInfra">Solana on-chain, read live.</span></div>
     </aside>
 
@@ -127,8 +127,8 @@
       <div class="cardHead"><h2 id="payTitle">Pay to keep asking</h2><button class="x" data-close type="button" aria-label="Close">×</button></div>
       <p class="muted">Send the amount from any wallet, then paste the transaction. It is checked on-chain and can be used once.</p>
       <div id="payOptions"></div>
-      <label class="field">Transaction signature or hash<input id="payRef" placeholder="Solana signature or Cardano tx hash" autocomplete="off"></label>
-      <div class="row"><select id="payChain"><option value="solana">Solana</option><option value="cardano">Cardano</option></select><button id="payGo" type="button" class="primary">Verify payment</button></div>
+      <label class="field">Transaction signature<input id="payRef" placeholder="Solana transaction signature" autocomplete="off"></label>
+      <div class="row"><select id="payChain" hidden><option value="solana">Solana</option></select><button id="payGo" type="button" class="primary">Verify payment</button></div>
       <p class="msg" id="payMsg"></p>
     </div>
   </div>
@@ -154,7 +154,7 @@
       <div class="cardHead"><h2 id="acctTitle">Receipts account</h2><button class="x" data-close type="button" aria-label="Close">×</button></div>
       <p class="muted" id="acctEmail"></p>
       <div id="acctWallets"></div>
-      <p class="muted">The same account and EVM wallet as getchord.xyz/ask and the Chord app. Keys are held by Privy; this site never sees them.</p>
+      <p class="muted">Keys are held by Privy. This site never sees them.</p>
       <p class="msg" id="acctMsg"></p>
       <div class="row"><button id="signOutBtn" type="button" class="ghost">Sign out</button></div>
     </div>

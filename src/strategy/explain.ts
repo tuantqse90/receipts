@@ -29,6 +29,7 @@ export const FIELD_LABEL: Record<FilterField, string> = {
   liquidityUsd: "liquidity", marketCapUsd: "market cap", fdvUsd: "FDV", volume24hUsd: "24 h volume", ageMin: "age", holders: "holders",
   top10Pct: "top-10 holders' share", priceChange5mPct: "5 min price change", priceChange1hPct: "1 h price change", priceChange24hPct: "24 h price change",
   organicScore: "organic score", buyShare1hPct: "buy share over the last hour", smartBuyers1h: "smart traders buying in the last hour",
+  volume1hUsd: "1 h volume", buyers1h: "buying wallets in the last hour", gtScore: "CoinGecko trust score",
 };
 export const SAFETY_LABEL: Record<SafetyCheck, string> = {
   no_mint_authority: "no mint authority", no_freeze_authority: "no freeze authority", verified: "verified on Jupiter", not_flagged: "not flagged as suspicious",
@@ -68,7 +69,7 @@ function triggerLine(s: Strategy): string {
         : t.source === "graduation" ? "Trigger: when a Solana token graduates from its bonding curve to a real pool."
           : "Trigger: when a new Solana token launches or graduates from its bonding curve.";
     case "price": {
-      const what = t.mint === "trending" ? "a token on Chord's trending Solana board" : t.mint === "held" ? "a token you hold" : tokenName(t.mint);
+      const what = t.mint === "trending" ? "a Solana token trending on CoinGecko" : t.mint === "held" ? "a token you hold" : tokenName(t.mint);
       if (t.op === "change_pct") return `Trigger: when ${what} moves ${t.value > 0 ? "up" : "down"} ${num(Math.abs(t.value))} % or more within ${duration(t.windowMin ?? 60)}.`;
       return `Trigger: when ${what} trades ${t.op} ${money(t.value)}.`;
     }

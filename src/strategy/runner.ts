@@ -7,7 +7,7 @@
 // Per bot, signals are handled one at a time (a queue), so limits never race. Every skip records the stage (filter / limit /
 // action), the check and the value it saw. Cheap bot-wide limits (trades a day, daily budget, cooldown) are checked before the
 // token snapshot is read, so a bot that is out of budget does not spend data calls; the rest follows the plan's order.
-import { http, prices as jupPrices } from "../bots/market";
+import { http, priceSource, prices as marketPrices } from "../bots/market";
 import { isPublicHttpsUrl } from "../chord/utils/safeFetchUrl";
 import type { BotEvent, Fill, Position, SourceTrade } from "../bots/types";
 import { duration, money } from "./explain";
@@ -52,13 +52,13 @@ export interface StrategyRunnerDeps {
   recordSkip?: (botId: string, skip: SkipRecord) => void;
   /** The bot's recent fills, read once when it starts: today's spend, trades, cooldowns and the last scheduled run survive a restart [none]. */
   recentFills?: (botId: string) => Fill[] | Promise<Fill[]>;
-  /** USD prices, many mints in one batched call [Jupiter price v3, cached 30 s]. */
+  /** USD prices, many mints in one batched call [CoinGecko, Jupiter price v3 for what it does not price; cached 30 s]. */
   prices?: (mints: string[]) => Promise<Map<string, number>>;
   snapshot?: (mint: string, filters: Filter[]) => Promise<TokenSnapshot>;
   resolveWallets?: (w: Wallets) => Promise<string[]>;
-  /** Chord's trending Solana tokens [the 24 h volume board, top 20, refreshed every 5 min]. */
+  /** Trending Solana tokens [CoinGecko's trending pools, Chord's volume board as fallback; top 20, refreshed every 5 min]. */
   trending?: () => Promise<string[]>;
-  /** Older prices for change_pct so it does not wait a whole window [Chord candles]. */
+  /** Older prices for change_pct so it does not wait a whole window [CoinGecko candles, Chord's as fallback]. */
   seedPrices?: (mint: string, windowMin: number) => Promise<{ ts: number; p: number }[]>;
   newTokens?: { poll(): Promise<NewTokenEvent[]> };
   lp?: { poll(pools: string[], withEvents: Set<string>): Promise<LpSignal[]>; poolsOf(mint: string): Promise<string[]> };
@@ -127,7 +127,9 @@ export interface StrategyRunner {
 
 export function createStrategyRunner(deps: StrategyRunnerDeps): StrategyRunner {
   const d = deps;
-  const prices = d.prices ?? jupPrices;
+  const prices = d.prices ?? marketPrices;
+  /** " on CoinGecko" when the default price source (CoinGecko, else Jupiter) priced the mint, so a reason names where its number came from. */
+  const onSrc = (mint: string): string => { const s = d.prices ? null : priceSource(mint); return s ? ` on ${s}` : ""; };
   const snapshot = d.snapshot ?? ((mint: string, filters: Filter[]) => buildSnapshot(mint, { filters }));
   const resolveWallets = d.resolveWallets ?? ((w: Wallets) => resolve(w));
   const seedPrices = d.seedPrices ?? ((mint: string, w: number) => seedFromCandles(mint, w));
@@ -369,7 +371,7 @@ export function createStrategyRunner(deps: StrategyRunnerDeps): StrategyRunner {
           }
           const c = checkPrice(t, m, price, now, history);
           if (c.warming) continue;
-          if (edges.update(`${r.id}|${m}`, c.met)) void enqueue(r, () => act(r, { mint: m, symbol: null, ts: now, detail: c.detail, data: { priceUsd: price, changePct: c.changePct } }));
+          if (edges.update(`${r.id}|${m}`, c.met)) void enqueue(r, () => act(r, { mint: m, symbol: null, ts: now, detail: `${c.detail}${onSrc(m)}`, data: { priceUsd: price, changePct: c.changePct } }));
         }
       }
       history.forget(priceMints);
@@ -394,9 +396,9 @@ export function createStrategyRunner(deps: StrategyRunnerDeps): StrategyRunner {
           const change = (price / entry - 1) * 100;
           let why: string | null = null;
           const eps = 1e-9; // 1.5 / 1.0 is 49.999… % in floating point
-          if (e.stopLossPct != null && change <= -e.stopLossPct + eps) why = `stop loss ${pct(change)}`;
-          else if (e.takeProfitPct != null && change >= e.takeProfitPct - eps) why = `take profit ${pct(change)}`;
-          else if (e.trailingPct != null && price <= peak * (1 - e.trailingPct / 100) * (1 + eps)) why = `trailing stop ${pct((price / peak - 1) * 100)} from the peak`;
+          if (e.stopLossPct != null && change <= -e.stopLossPct + eps) why = `stop loss ${pct(change)}${px.has(p.mint) ? onSrc(p.mint) : ""}`;
+          else if (e.takeProfitPct != null && change >= e.takeProfitPct - eps) why = `take profit ${pct(change)}${px.has(p.mint) ? onSrc(p.mint) : ""}`;
+          else if (e.trailingPct != null && price <= peak * (1 - e.trailingPct / 100) * (1 + eps)) why = `trailing stop ${pct((price / peak - 1) * 100)} from the peak${px.has(p.mint) ? onSrc(p.mint) : ""}`;
           else if (e.maxHoldMin != null && now - p.openedAt >= e.maxHoldMin * MIN) why = `max hold ${duration(e.maxHoldMin)}`;
           if (why) { const reason = why; void enqueue(r, () => exit(r, p.mint, reason)); }
         }
@@ -415,7 +417,8 @@ export function createStrategyRunner(deps: StrategyRunnerDeps): StrategyRunner {
       for (const r of want) {
         const t = r.s.trigger as TriggerOf<"new_token">;
         if (runs.get(r.id) !== r || (t.source !== "any" && t.source !== ev.source) || ev.ts < r.since - MIN) continue;
-        const detail = ev.source === "launch" ? `new token${ev.dex ? ` on ${ev.dex}` : ""}` : `graduated${ev.dex ? ` to ${ev.dex}` : ""}`;
+        const feed = ev.via === "coingecko" ? " (CoinGecko)" : ev.via === "chord" ? " (Chord)" : " (GeckoTerminal)";
+        const detail = (ev.source === "launch" ? `new token${ev.dex ? ` on ${ev.dex}` : ""}` : `graduated${ev.dex ? ` to ${ev.dex}` : ""}`) + feed;
         void enqueue(r, () => act(r, { mint: ev.mint, symbol: ev.symbol, ts: ev.ts, detail, data: { source: ev.source, via: ev.via, liquidityUsd: ev.liquidityUsd } }));
       }
     }

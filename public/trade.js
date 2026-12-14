@@ -1,7 +1,7 @@
 // Trade view: quote on Solana (Jupiter) or the EVM chains (Chord's router), then the person's own wallet signs.
 // Solana: the server builds the transaction, the wallet signs it here, the server relays only what it built.
 // EVM: the wallet switches chain, sends the approval if one is needed, then the swap.
-// Signer per lane: the Chord account (Privy, the same embedded wallet as getchord.xyz/ask) or a browser extension.
+// Signer per lane: the Receipts account (Privy, the same embedded wallet as getchord.xyz/ask) or a browser extension.
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const short = (s) => (s && s.length > 12 ? `${s.slice(0, 4)}…${s.slice(-4)}` : s ?? "");
@@ -25,6 +25,7 @@ export async function initTrade(deps) {
   const r = await fetch("/v1/trade/chains").then((x) => x.json()).catch(() => ({ chains: [] }));
   S.chains = r.chains ?? [];
   $("chainList").innerHTML = S.chains.map((c) => `<button type="button" data-chain="${c.key}">${esc(c.name)} <small>${esc(c.provider)}</small></button>`).join("");
+  if (S.chains.length < 2) { $("chainBtn").disabled = true; $("chainBtn").querySelector("[data-i]")?.remove(); } // one chain: a label, not a menu
   $("chainBtn").addEventListener("click", () => { $("chainList").hidden = !$("chainList").hidden; });
   $("chainList").addEventListener("click", (e) => { const b = e.target.closest("[data-chain]"); if (b) { $("chainList").hidden = true; setChain(b.dataset.chain); } });
   $("slip").addEventListener("click", (e) => { const b = e.target.closest("[data-bps]"); if (!b) return; S.slip = Number(b.dataset.bps); $("slip").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); requote(); });
@@ -128,13 +129,13 @@ function renderGo() {
   const viaChord = signer() === "privy";
   b.disabled = S.busy;
   $("fine").innerHTML = addr
-    ? `${viaChord ? "Your Chord wallet" : "Wallet"} <span class="mono">${esc(short(addr))}</span> signs. This app never holds keys or funds. <button type="button" class="linkbtn" id="changeWallet">Change</button>`
+    ? `${viaChord ? "Your Receipts wallet" : "Wallet"} <span class="mono">${esc(short(addr))}</span> signs. This app never holds keys or funds. <button type="button" class="linkbtn" id="changeWallet">Change</button>`
     : "Your wallet signs every transaction. This app never holds keys or funds.";
   if (S.busy) return;
   if (!addr) {
     const signedIn = viaChord && PV()?.authenticated;
     if (signedIn && isSol()) { b.textContent = "Create your Solana wallet"; return; }
-    if (signedIn) { b.textContent = "Setting up your Chord wallet…"; b.disabled = true; return; }
+    if (signedIn) { b.textContent = "Setting up your Receipts wallet…"; b.disabled = true; return; }
     b.textContent = isSol() ? "Connect Solana wallet" : "Connect wallet";
     return;
   }
@@ -201,7 +202,7 @@ function openWalletPick() {
   const rows = [];
   if (D.privyConfigured()) {
     const s = PV();
-    rows.push(`<button type="button" class="pick" data-w="privy">${mark("C")}<span><b>Chord account</b><small>${s?.authenticated ? esc(s.email ?? "Signed in") : "Sign in with email, same wallet as getchord.xyz"}</small></span></button>`);
+    rows.push(`<button type="button" class="pick" data-w="privy">${mark("R")}<span><b>Receipts account</b><small>${s?.authenticated ? esc(s.email ?? "Signed in") : "Sign in with email"}</small></span></button>`);
   }
   if (isSol()) for (const [name] of solExtensions()) rows.push(`<button type="button" class="pick" data-w="sol:${name}">${mark(name[0])}<span><b>${name}</b><small>Browser extension</small></span></button>`);
   else if (evmExtension()) rows.push(`<button type="button" class="pick" data-w="evm">${mark(evmExtension()[0])}<span><b>${esc(evmExtension())}</b><small>Browser extension</small></span></button>`);
@@ -244,7 +245,7 @@ async function createSolWallet() {
   try { await window.askPrivy.ensureSol(); } finally { S.busy = false; renderGo(); }
 }
 
-/** Called by the page whenever the Chord account changes (signed in, wallet created, signed out). */
+/** Called by the page whenever the Receipts account changes (signed in, wallet created, signed out). */
 let lastEvm = null;
 export function privyChanged(s) {
   if (s.authenticated) { S.solSigner ??= "privy"; S.evmSigner ??= "privy"; }

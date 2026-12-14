@@ -65,28 +65,20 @@ let threads = store.get("receipts_threads", []); // [{id, title, at, turns: [{q,
 let current = null;
 const saveThreads = () => store.set("receipts_threads", threads.slice(0, 60));
 
-// Categories (live suggestions from /v1/suggest) plus this app's Solana, Chains and Payments sets.
+// Categories: live questions from /v1/suggest, built from CoinGecko data (what is trending, what is new, how Solana is doing).
 const CATS = [
-  { id: "crypto", label: "Crypto", icon: "bolt" },
-  { id: "macro", label: "Macro", icon: "globe" },
-  { id: "stocks", label: "Stocks", icon: "trend" },
   { id: "trending", label: "Trending", icon: "flame" },
+  { id: "new", label: "New", icon: "star" },
   { id: "solana", label: "Solana", icon: "sun" },
-  { id: "picks", label: "Picks", icon: "star" },
-  { id: "tokens", label: "Tokens", icon: "coins" },
-  { id: "holders", label: "Holders", icon: "eye" },
-  { id: "wallets", label: "Wallets", icon: "wallet" },
-  { id: "trade", label: "Trade", icon: "swap" },
-  { id: "chains", label: "Chains", icon: "layers" },
-  { id: "payments", label: "Payments", icon: "check" },
+  { id: "agents", label: "Agents", icon: "bolt" },
 ];
 
 // ── boot ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 async function boot() {
   paintIcons();
   $("mascotHome").innerHTML = mascot();
-  // The rotating hero line, one per page load (plus this app's own).
-  const heroes = ["What's moving today?", "Which stock or coin today?", "What are we watching today?", "Gold, BTC or NVDA today?", "Wallets, tokens or payments?"];
+  // The rotating hero line, one per page load.
+  const heroes = ["What's moving on Solana?", "Which token today?", "What launched today?", "Paste a mint to start", "Who holds it?"];
   $("headline").textContent = heroes[Math.floor(Math.random() * heroes.length)];
   const note = document.querySelector(".sidenote");
   if (note) { note.title = "Your chats stay in this browser."; note.textContent = "Stored locally"; }
@@ -122,7 +114,7 @@ async function boot() {
   $("agentCode").textContent = `curl -N ${location.origin}/v1/ask \\
   -H 'Content-Type: application/json' \\
   -H 'X-Payment: solana:<signature of your USDC transfer>' \\
-  -d '{"question":"What were the most traded tokens on Base in the last 24 hours?"}'`;
+  -d '{"question":"Which Solana tokens are trending right now, and is the top one safe to buy?"}'`;
 }
 
 const sugCache = new Map();
@@ -637,7 +629,7 @@ async function send(question) {
     const res = await fetch("/v1/ask", { method: "POST", headers: { "Content-Type": "application/json", "X-Session": SESSION }, body: JSON.stringify({ question, history }) });
     if (res.status === 402) {
       const j = await res.json(); turn.err = j.message; el.pills.innerHTML = "";
-      el.body.innerHTML = `<p>You have used this session's free asks. Pay with USDC or ADA to keep going.</p>`; credits(j.session); openPay(j.pay); return;
+      el.body.innerHTML = `<p>You have used this session's free asks. Pay with USDC to keep going.</p>`; credits(j.session); openPay(j.pay); return;
     }
     if (!res.ok || !res.body) { turn.err = `Request failed (${res.status}).`; el.pills.innerHTML = ""; el.body.innerHTML = `<p class="err">${turn.err}</p>`; return; }
     const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = "";

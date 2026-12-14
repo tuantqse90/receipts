@@ -525,7 +525,7 @@ function homeHtml() {
         <div class="ag-tapew"><button type="button" class="ag-newn" id="agNewN" data-act="flush" hidden></button><ol class="ag-tape${F.skips ? "" : " ag-noskip"}" id="agTape"></ol></div>
       </section>
       <section class="ag-panel ag-smartp" aria-labelledby="agSmartH">
-        <header class="ag-ph"><h2 id="agSmartH" title="Tokens the day's smart traders bought in the last 15 minutes">Smart money</h2><small id="agSmartM"></small></header>
+        <header class="ag-ph"><h2 id="agSmartH" title="Trending tokens their most profitable traders bought again in the last 15 minutes">Smart money</h2><a class="cg-src" id="agSmartSrc" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener" hidden>CoinGecko</a><small id="agSmartM"></small></header>
         <div class="ag-smh" aria-hidden="true"><span>Token</span><span title="Smart wallets that bought">Wallets</span><span title="Price move since the first smart buy, and USD bought">Move</span></div>
         <div class="ag-smartl" id="agSmart"></div>
       </section>
@@ -820,6 +820,7 @@ function paintSmart() {
   const el = $("agSmart"), m = $("agSmartM"); if (!el) return;
   const d = H.smart;
   if (m) m.innerHTML = d ? `<span title="Window">${int(d.windowMin ?? 15)}m</span> · ${agoCTag(d.updatedAt ?? Date.now())}` : "15m";
+  const src = $("agSmartSrc"); if (src) src.hidden = d?.source !== "CoinGecko";
   if (!d) { el.innerHTML = H.smartErr ? `<div class="ag-pad">${errBox(H.smartErr, "retry-smart")}</div>` : `<div class="ag-skr"><div class="b-skel"></div></div>`.repeat(5); return; }
   const toks = rows(d.tokens).filter((t) => typeof t.mint === "string" && B58.test(t.mint));
   if (!toks.length) { el.innerHTML = `<div class="ag-none" title="Rechecked every 30 seconds">No smart buys in ${int(d.windowMin ?? 15)}m</div>`; return; }
@@ -1066,8 +1067,8 @@ function paintMarket() {
   const el = $("mkList"); if (!el) return;
   root.querySelectorAll("[data-mksort]").forEach((b) => { const on = b.dataset.mksort === MK.sort; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); });
   const m = $("mkM");
-  if (m) m.innerHTML = MK.ready === false ? `<em class="ag-chip" title="Paid copies are verified through NOWNodes, whose key is not set on this server yet">Free only</em>${info("Paid copies are verified through NOWNodes, whose key is not set on this server yet: free copies only for now.")}`
-    : info("Paid copies settle in USDC on Solana, verified through NOWNodes. Profit shares are paper: tracked, never charged.");
+  if (m) m.innerHTML = MK.ready === false ? `<em class="ag-chip" title="Paid copies need a transaction RPC, which this server does not have yet">Free only</em>${info("Paid copies need a transaction RPC, which this server does not have yet: free copies only for now.")}`
+    : info("Paid copies settle in USDC on Solana, verified on-chain. Profit shares are paper: tracked, never charged.");
   const list = MK.lists[MK.sort];
   if (!list) { el.innerHTML = MK.err ? errBox(MK.err, "mk-retry") : `<div class="mk-grid">${`<div class="mk-c mk-sk"><div class="b-skel" style="height:34px;width:70%"></div><div class="b-skel" style="height:40px"></div><div class="b-skel" style="height:44px"></div></div>`.repeat(3)}</div>`; return; }
   if (!list.length) { el.innerHTML = `<div class="b-none" title="Open one of your agents after its first hour of live history and publish it, free or priced in USDC.">Nothing listed yet</div>`; return; }
@@ -1104,10 +1105,10 @@ const bytesToB64 = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8
 const cancelled = (e) => e?.code === 4001 || /user rejected|rejected the request|denied|exited|cancel/i.test(e?.message ?? "");
 const PV = () => window.askPrivy?.state ?? null;
 const solExts = () => [["Phantom", window.phantom?.solana], ["Solflare", window.solflare], ["Backpack", window.backpack]].filter(([, p]) => p && typeof p.signTransaction === "function");
-/** what can pay right now: the Chord account's Solana wallet, then browser extensions (connected or not yet) */
+/** what can pay right now: the Receipts wallet, then browser extensions (connected or not yet) */
 function payWallets() {
   const out = [], pv = PV();
-  if (pv?.authenticated && pv.sol) out.push({ id: "privy", label: "Chord wallet", addr: pv.sol });
+  if (pv?.authenticated && pv.sol) out.push({ id: "privy", label: "Receipts wallet", addr: pv.sol });
   for (const [name, p] of solExts()) out.push({ id: name, label: name, prov: p, addr: p.isConnected === false ? null : p.publicKey?.toString?.() ?? null });
   return out;
 }
@@ -1160,9 +1161,9 @@ function paintPay() {
       <li>You get a paper copy in My agents, running from the moment the payment is verified.</li>
       <li>NOWNodes reads the payment on Solana. One payment buys one copy, within 15 minutes of its block.</li>
       ${P.share > 0 ? "<li>The profit share accrues to the creator's payout wallet on paper: tracked, never charged.</li>" : ""}
-      <li>Agents pay the same way: <span class="mono">POST /v1/agents/${esc(P.id)}/copy</span> answers 402 (x402). ${P.std ? `Sign the exact USDC payment with this server as fee payer and repeat it with <span class="mono">PAYMENT-SIGNATURE</span> (v2) or <span class="mono">X-PAYMENT</span> (v1); the facilitator settles it through NOWNodes.` : `Send the USDC, then repeat it with <span class="mono">X-PAYMENT: solana:&lt;signature&gt;</span>.`}</li>
+      <li>Agents pay the same way: <span class="mono">POST /v1/agents/${esc(P.id)}/copy</span> answers 402 (x402). ${P.std ? `Sign the exact USDC payment with this server as fee payer and repeat it with <span class="mono">PAYMENT-SIGNATURE</span> (v2) or <span class="mono">X-PAYMENT</span> (v1); the facilitator settles it on Solana.` : `Send the USDC, then repeat it with <span class="mono">X-PAYMENT: solana:&lt;signature&gt;</span>.`}</li>
     </ul></details>
-    ${P.ready ? "" : `<div class="b-banner bad" title="${esc(`${P.lane || "NOWNodes key not set: payments cannot be verified on this server yet, so do not pay."} Nothing was charged.`)}">${ic("alert")}<span>Payments off · do not pay</span></div>`}
+    ${P.ready ? "" : `<div class="b-banner bad" title="${esc(`${P.lane || "No transaction RPC on this server yet: payments cannot be verified, so do not pay."} Nothing was charged.`)}">${ic("alert")}<span>Payments off · do not pay</span></div>`}
     <ol class="mk-steps" id="mkSteps"${P.steps.length ? "" : " hidden"}>${P.steps.map(stepHtml).join("")}</ol>
     <div class="mk-df" id="mkFoot"></div>
   </div>`;
@@ -1185,8 +1186,8 @@ function paintPayFoot() {
   const w = ws.find((x) => x.id === P.wallet);
   if (!w) {
     el.innerHTML = pv?.authenticated
-      ? `<button type="button" class="b-cta" data-mk="create"${P.busy ? " disabled" : ""}>${ic("wallet")}Create your Solana wallet</button><p class="mk-dn" title="Your Chord account has no Solana wallet yet. It takes a second; then fund it with USDC and a little SOL for fees.">No Solana wallet yet</p>`
-      : `<button type="button" class="b-cta" data-mk="signin"${P.ready ? "" : " disabled"}>${ic("wallet")}Connect a Solana wallet</button><p class="mk-dn" title="Sign in with your Chord account, or install Phantom, Solflare or Backpack, to pay in USDC.">Chord, Phantom, Solflare or Backpack</p>`;
+      ? `<button type="button" class="b-cta" data-mk="create"${P.busy ? " disabled" : ""}>${ic("wallet")}Create your Solana wallet</button><p class="mk-dn" title="Your Receipts account has no Solana wallet yet. It takes a second; then fund it with USDC and a little SOL for fees.">No Solana wallet yet</p>`
+      : `<button type="button" class="b-cta" data-mk="signin"${P.ready ? "" : " disabled"}>${ic("wallet")}Connect a Solana wallet</button><p class="mk-dn" title="Sign in with your Receipts account, or install Phantom, Solflare or Backpack, to pay in USDC.">Chord, Phantom, Solflare or Backpack</p>`;
     return;
   }
   el.innerHTML = `${ws.length > 1 ? `<div class="b-seg sm mk-ws" role="radiogroup" aria-label="Pay from">${ws.map((x) => `<button type="button" role="radio" data-mkw="${esc(x.id)}" class="${x.id === P.wallet ? "on" : ""}" aria-checked="${x.id === P.wallet}"${P.busy ? " disabled" : ""}>${esc(x.label)}</button>`).join("")}</div>` : ""}
@@ -1320,14 +1321,14 @@ function mkFormHtml(b, l) {
   const ageMs = Date.now() - (toMs(b.createdAt) ?? Date.now()), young = !l && ageMs < 3_600_000;
   const chord = !!PV()?.sol && f.wallet === PV().sol;
   return `<section class="mk-form" aria-labelledby="mkFormH">
-    <div class="b-sech ag-ih"><h3 id="mkFormH">${l ? "Edit listing" : "Publish"}</h3>${info("Anyone can copy a listed agent. A paid copy sends USDC on Solana straight to your payout wallet, verified through NOWNodes. The profit share is paper: tracked as what you would earn, never charged.", "About listings")}</div>
+    <div class="b-sech ag-ih"><h3 id="mkFormH">${l ? "Edit listing" : "Publish"}</h3>${info("Anyone can copy a listed agent. A paid copy sends USDC on Solana straight to your payout wallet, verified on-chain. The profit share is paper: tracked as what you would earn, never charged.", "About listings")}</div>
     ${young ? `<div class="b-banner" title="An agent needs 1 hour of live history first">${ic("clock")}<span>Listable in ${int(Math.ceil((3_600_000 - ageMs) / 60_000))} min</span></div>` : ""}
     <div class="mk-fg">
       <label class="b-field mk-w"><span>Title</span>${mkIn("title", f.title, { ph: "e.g. Smart money memes, fast exits", max: 48 })}<small data-mkn="title">${f.title.length}/48</small>${mkErrSlot("title")}</label>
       <label class="b-field mk-w"><span>Pitch</span><span class="b-in mk-ta"><textarea data-mkf="pitch" rows="3" maxlength="280" placeholder="What it does and why, in a sentence or two">${esc(f.pitch)}</textarea></span><small data-mkn="pitch">${f.pitch.length}/280</small>${mkErrSlot("pitch")}</label>
       <label class="b-field"><span>Price</span>${mkIn("price", f.price, { ph: "0", mode: "decimal", pre: "$", suf: "USDC" })}<small title="0 lists it free, up to 100">0 = free · ≤100</small>${mkErrSlot("price")}</label>
       <label class="b-field"><span>Profit share</span>${mkIn("share", f.share, { ph: "0", mode: "decimal", suf: "%" })}<small title="0 to 30, of every copy's profitable closes, paper">0–30% · paper</small>${mkErrSlot("share")}</label>
-      <label class="b-field mk-w"><span>Payout wallet</span>${mkIn("wallet", f.wallet, { ph: "Solana address that receives the USDC", mono: true })}<small title="${chord ? "Your Chord Solana wallet, filled in for you" : "A Solana address you control, exactly as written"}">${chord ? "Chord wallet" : "Solana address"}</small>${mkErrSlot("wallet")}</label>
+      <label class="b-field mk-w"><span>Payout wallet</span>${mkIn("wallet", f.wallet, { ph: "Solana address that receives the USDC", mono: true })}<small title="${chord ? "Your Receipts wallet, filled in for you" : "A Solana address you control, exactly as written"}">${chord ? "Receipts wallet" : "Solana address"}</small>${mkErrSlot("wallet")}</label>
     </div>
     <p class="mk-sum" id="mkSum"></p>
     <p class="b-msg" id="mkMsg"></p>

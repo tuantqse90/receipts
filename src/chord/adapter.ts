@@ -10,19 +10,17 @@ import { NEWS_TOOL_META, NEWS_TOOL_SCHEMAS, newsToolOffered, runNewsTool } from 
 import { MARKET_TOOL_META, MARKET_TOOL_SCHEMAS, marketToolOffered, runMarketTool } from "./services/ask/marketTools";
 import { ACCOUNT_TOOL_META, ACCOUNT_TOOL_SCHEMAS, accountToolOffered, runAccountTool } from "./services/ask/accountTools";
 import { RHCHAIN_TOOL_META, RHCHAIN_TOOL_SCHEMAS, rhChainToolOffered, runRhChainTool } from "./services/ask/rhChainTools";
-import { ARC_TOOL_META, ARC_TOOL_SCHEMAS, arcToolOffered, runArcTool } from "./services/ask/arcTools";
 
 type Schema = { type: "function"; function: { name: string; description: string; parameters: any } };
 export type Family = { schemas: readonly Schema[]; meta: Record<string, ToolMeta>; offered: (name: string) => boolean; run: (name: string, args: Record<string, any>, ctx?: { session?: string }) => Promise<ExtToolResult> };
 
 /** Who answers, by registry group (shown on each lookup step on the page). */
 const PROVIDER: Record<string, string> = {
-  dexscan: "GeckoTerminal · DexScreener", safety: "GoPlus", lighter: "Lighter", yield: "Pendle · Morpho", predict: "Polymarket · Kalshi",
-  launchpad: "Virtuals · pools.fun", solana: "Jupiter", stocks: "Nasdaq", btc: "mempool.space", social: "Elfa", wallet_any: "Chain RPC", util: "Calculator",
+  dexscan: "GeckoTerminal · DexScreener", safety: "GoPlus", lighter: "Lighter", predict: "Polymarket · Kalshi",
+  solana: "Jupiter", btc: "mempool.space", social: "Elfa", util: "Calculator",
   coingecko: "CoinGecko", coinglass: "CoinGlass", defillama: "DefiLlama", markets: "Market data", hl: "Hyperliquid", derivs: "Exchange APIs",
   dex: "DexScreener", news: "News feeds", x: "X", web: "Web",
-  arc_market: "Chord · Arc", arc_token: "Chord · Arc", arc_wallet: "Chord · Arc", lp: "Chord · LP", trade: "Chord router", chord: "Chord",
-  rh: "Chord · Robinhood Chain", monad: "Chord · Monad", chains: "Chord index", memory: "Your profile", journal: "Your journal", clarify: "Ask",
+  memory: "Your profile", journal: "Your journal", clarify: "Ask",
 };
 /** By name where a group is shared: Chord's Solana tape (swaps and its LP lane) sits in the "solana" group with Jupiter. */
 const PROVIDER_BY_NAME = (name: string): string | null => (name.startsWith("sol_tape_") || name.startsWith("sol_lp_") ? "Chord · Solana tape" : null);
@@ -31,12 +29,19 @@ const families: Family[] = [
   { schemas: EXT_TOOL_SCHEMAS as unknown as Schema[], meta: EXT_TOOL_META, offered: extToolOffered, run: runExtTool },
   { schemas: NEWS_TOOL_SCHEMAS as unknown as Schema[], meta: NEWS_TOOL_META, offered: newsToolOffered, run: runNewsTool },
   { schemas: MARKET_TOOL_SCHEMAS as unknown as Schema[], meta: MARKET_TOOL_META, offered: marketToolOffered, run: runMarketTool },
-  // Account tools before Arc: both define arc_picks / arc_attention, and the account versions read symbols without
-  // touching Chord's search route (every search there counts on Chord's attention board).
   { schemas: ACCOUNT_TOOL_SCHEMAS as unknown as Schema[], meta: ACCOUNT_TOOL_META, offered: accountToolOffered, run: (n, a, ctx) => runAccountTool(n, a, { session: ctx?.session ?? "" }) },
   { schemas: RHCHAIN_TOOL_SCHEMAS as unknown as Schema[], meta: RHCHAIN_TOOL_META, offered: rhChainToolOffered, run: runRhChainTool },
-  { schemas: ARC_TOOL_SCHEMAS as unknown as Schema[], meta: ARC_TOOL_META, offered: arcToolOffered, run: runArcTool },
 ];
+
+/** Receipts is Solana only: these registry groups (Arc, Robinhood Chain / stock tokens, EVM chain index, EVM wallets, EVM lending
+ *  and launchpads, US stocks, Chord's own product facts, the Arc LP lane) and the few single tools below are not offered. The
+ *  Solana tape (sol_tape_*, sol_lp_*) sits in the Robinhood family's file but its group is "solana", so it stays. */
+const REMOVED_GROUPS = new Set(["arc_market", "arc_token", "arc_wallet", "trade", "lp", "rh", "monad", "chains", "chord", "launchpad", "yield", "stocks", "wallet_any"]);
+const REMOVED_NAMES = new Set(["arc_fx", "earnings_calendar", "arc_picks", "arc_attention"]);
+export const offeredHere = (name: string, group: string | undefined): boolean => !REMOVED_NAMES.has(name) && !(group && REMOVED_GROUPS.has(group));
+
+/** Harness playbook text with the old brand taken out (the Solana tape keeps its name: that is where the data comes from). */
+export const scrubBrand = (t: string): string => t.replace(/\bChord(?!'s own tape|'s Solana tape)(?:'s)?/g, (m) => (m.endsWith("'s") ? "this app's" : "this app"));
 
 /** Chord's tools cite some of Chord's own pages by path (/ask/perp/BTC): those open on getchord.xyz. */
 const absolute = (href: string): string | null => (/^https:\/\//.test(href) ? href : href.startsWith("/") ? `https://getchord.xyz${href}` : null);
@@ -72,13 +77,13 @@ function toTool(f: Family, s: Schema): Tool {
   };
 }
 
-/** Every Chord tool this server can offer now (keys checked at call time). */
+/** Every third-party tool this server can offer now (keys checked at call time), Solana-relevant ones only. */
 export function chordTools(): Tool[] {
   const out: Tool[] = [];
   const seen = new Set<string>();
   for (const f of families) for (const s of f.schemas) {
     const n = s.function.name;
-    if (seen.has(n) || !f.offered(n)) continue;
+    if (seen.has(n) || !f.offered(n) || !offeredHere(n, f.meta[n]?.group)) continue;
     seen.add(n);
     out.push(toTool(f, s));
   }

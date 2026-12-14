@@ -3,56 +3,21 @@
 // ATH/ATL, categories, links, 7-day sparkline), the top-N board by market cap or category, 24h gainers and
 // losers, CoinGecko trending, global market cap / dominance / DeFi, sector ranking, and price history.
 //
-// Key: COINGECKO_API_KEY + COINGECKO_PLAN (demo | pro). No key = the public API (~10–30 calls/min per IP,
-// shared by the whole box) — every call is cached in Redis (`cg:v1:*`, fresh TTL per endpoint) and a stale
-// copy up to 6 h old is served when the per-minute budget (COINGECKO_RPM) is spent or CoinGecko answers
-// 429 (then `cg:backoff` pauses calls for 60 s). CoinGecko's terms want attribution: every tool cites it.
-import { getRedis } from "../utils/redis";
-import { logger } from "../utils/logger";
+// Every request goes through cgGet (src/coingecko.ts): COINGECKO_API_KEY + COINGECKO_PLAN, one cache, one rate limit
+// (COINGECKO_RPM), one usage counter. CoinGecko's terms want attribution: every tool cites it.
+import { cgGet, CgError } from "../../coingecko";
 
-const plan = () => (process.env.COINGECKO_PLAN === "pro" ? "pro" : process.env.COINGECKO_API_KEY ? "demo" : "public");
-const base = () => (plan() === "pro" ? "https://pro-api.coingecko.com/api/v3" : "https://api.coingecko.com/api/v3");
-const rpm = () => { const v = Number(process.env.COINGECKO_RPM); return Number.isFinite(v) && v > 0 ? v : plan() === "pro" ? 400 : plan() === "demo" ? 28 : 12; };
-const STALE_S = 6 * 3600;
+/** The documented endpoint template of a path, so the usage counter groups coins ("/coins/bitcoin" → "/coins/{id}"). */
+const template = (path: string) => path.replace(/^\/coins\/(?!markets|categories|list)[^/]+/, "/coins/{id}").replace(/^\/simple\/token_price\/[^/]+/, "/simple/token_price/{asset_platform}");
 
-async function budgetOk(): Promise<boolean> {
-  try {
-    const r = getRedis();
-    if (await r.get("cg:backoff")) return false;
-    const k = `cg:rl:${Math.floor(Date.now() / 60_000)}`;
-    const n = await r.incr(k);
-    if (n === 1) await r.expire(k, 90);
-    return n <= rpm();
-  } catch { return true; }
-}
-
-/** GET a CoinGecko path, cached: fresh within `ttl` seconds, stale (≤ 6 h) when the budget or CoinGecko says no. */
+/** GET a CoinGecko path through the app's one client (src/coingecko.ts: key, cache, rate limit, retries, usage counter). Fresh
+ *  within `ttl` seconds; a failed refresh serves an answer up to 10 minutes old. A 404 throws `notFound`. */
 export async function cg<T = any>(path: string, params: Record<string, string | number | boolean | undefined>, ttl: number): Promise<{ data: T; ageS: number }> {
-  const qs = Object.entries(params).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).sort().join("&");
-  const key = `cg:v1:${path}?${qs}`;
-  const now = Math.floor(Date.now() / 1000);
-  let cached: { t: number; d: T } | null = null;
-  try { const raw = await getRedis().get(key); if (raw) cached = JSON.parse(raw); } catch { /* fetch */ }
-  if (cached && now - cached.t < ttl) return { data: cached.d, ageS: now - cached.t };
-  if (!(await budgetOk())) {
-    if (cached) return { data: cached.d, ageS: now - cached.t };
-    throw new Error("CoinGecko is rate-limited right now");
-  }
-  const headers: Record<string, string> = { Accept: "application/json", "User-Agent": "receipts/1.0" };
-  const k = process.env.COINGECKO_API_KEY;
-  if (k) headers[plan() === "pro" ? "x-cg-pro-api-key" : "x-cg-demo-api-key"] = k;
   try {
-    const res = await fetch(`${base()}${path}${qs ? `?${qs}` : ""}`, { headers, signal: AbortSignal.timeout(10_000) });
-    if (res.status === 429) { await getRedis().set("cg:backoff", "1", "EX", 60).catch(() => {}); throw new Error("CoinGecko 429"); }
-    if (res.status === 404) throw Object.assign(new Error("not found"), { notFound: true });
-    if (!res.ok) throw new Error(`CoinGecko ${res.status}`);
-    const d = (await res.json()) as T;
-    await getRedis().set(key, JSON.stringify({ t: now, d }), "EX", STALE_S).catch(() => {});
-    return { data: d, ageS: 0 };
+    const a = await cgGet<T>(template(path), path, params, ttl * 1000);
+    return { data: a.body, ageS: Math.round(a.ageMs / 1000) };
   } catch (e) {
-    if ((e as { notFound?: boolean }).notFound) throw e;
-    logger.debug({ err: String(e), path }, "coingecko: call failed");
-    if (cached) return { data: cached.d, ageS: now - cached.t };
+    if (e instanceof CgError && e.status === 404) throw Object.assign(new Error("not found"), { notFound: true });
     throw e;
   }
 }
@@ -75,8 +40,9 @@ export function pickCoin(query: string, coins: CgRef[]): CgRef | null {
   const byRank = (a: CgRef, b: CgRef) => (a.rank ?? 1e9) - (b.rank ?? 1e9);
   const ranked = coins.filter((c) => c.rank != null);
   const sym = (c: CgRef) => c.symbol.toLowerCase() === lq, nm = (c: CgRef) => c.name.toLowerCase() === lq;
-  return ranked.filter(sym).sort(byRank)[0]
-    ?? coins.find((c) => c.id === lq)
+  // An exact CoinGecko id first: "bitcoin" is the coin with that id, not a meme coin that took the ticker BITCOIN.
+  return coins.find((c) => c.id === lq)
+    ?? ranked.filter(sym).sort(byRank)[0]
     ?? ranked.filter(nm).sort(byRank)[0]
     ?? coins.filter(sym).sort(byRank)[0]
     ?? coins.filter(nm).sort(byRank)[0]

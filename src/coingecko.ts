@@ -6,7 +6,8 @@
 // API (the same data), the rest through CoinGecko's public API. Paid-only endpoints (megafilter, top holders, top
 // traders) then fail and their callers fall back.
 
-export interface CgSource { provider: "CoinGecko"; endpoint: string; url: string; at: number }
+/** `url` is the request that was made (it needs the key to repeat); `open` is a link anyone can open to see the same data. */
+export interface CgSource { provider: "CoinGecko"; endpoint: string; url: string; open: string; at: number }
 export interface CgAnswer<T = any> { body: T; source: CgSource; ageMs: number }
 export type CgParams = Record<string, string | number | boolean | undefined>;
 export class CgError extends Error {
@@ -26,6 +27,26 @@ function target(path: string): { url: string; headers: Record<string, string> } 
   if (p === "pro") { headers["x-cg-pro-api-key"] = key(); return { url: `https://pro-api.coingecko.com/api/v3${path}`, headers }; }
   if (p === "demo") { headers["x-cg-demo-api-key"] = key(); return { url: `https://api.coingecko.com/api/v3${path}`, headers }; }
   return { url: path.startsWith("/onchain/") ? `https://api.geckoterminal.com/api/v2${path.slice("/onchain".length)}` : `https://api.coingecko.com/api/v3${path}`, headers };
+}
+
+/**
+ * A link a person can open for a request. The paid host refuses a call without a key, so: the same call on CoinGecko's
+ * public API where it exists there (the on-chain endpoints are GeckoTerminal's public API), else the GeckoTerminal page of
+ * the token or pool the request is about, else the API reference.
+ */
+export function openUrl(url: string): string {
+  let u: URL;
+  try { u = new URL(url); } catch { return ATTRIBUTION.url; }
+  if (u.host !== "pro-api.coingecko.com") return url;
+  const path = u.pathname.replace(/^\/api\/v3/, "");
+  if (!path.startsWith("/onchain/")) return /^\/(coins\/top_gainers_losers|key|global\/market_cap_chart)/.test(path) ? ATTRIBUTION.url : `https://api.coingecko.com/api/v3${path}${u.search}`;
+  const p = path.slice("/onchain".length);
+  const paidOnly = /\/(top_holders|top_traders|holders_chart)$|\/pools\/(megafilter|trending_search)|^\/categories/.test(p);
+  if (!paidOnly) return `https://api.geckoterminal.com/api/v2${p}${u.search}`;
+  const token = p.match(/^\/networks\/([^/]+)\/tokens\/([^/]+)/), pool = p.match(/^\/networks\/([^/]+)\/pools\/([^/]+)/);
+  if (token) return `https://www.geckoterminal.com/${token[1]}/tokens/${token[2]}`;
+  if (pool && !/^(megafilter|trending_search)$/.test(pool[2]!)) return `https://www.geckoterminal.com/${pool[1]}/pools/${pool[2]}`;
+  return ATTRIBUTION.url;
 }
 
 type FetchFn = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<Response>;
@@ -93,7 +114,7 @@ async function load(url: string, headers: Record<string, string>, endpoint: stri
 export async function cgGet<T = any>(endpoint: string, path: string, params: CgParams = {}, ttlMs = 30_000): Promise<CgAnswer<T>> {
   const qs = Object.entries(params).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).sort().join("&");
   const { url, headers } = target(path + (qs ? `?${qs}` : ""));
-  const answer = (hit: { at: number; body: unknown }): CgAnswer<T> => ({ body: hit.body as T, source: { provider: "CoinGecko", endpoint: `GET ${endpoint}`, url, at: hit.at }, ageMs: Date.now() - hit.at });
+  const answer = (hit: { at: number; body: unknown }): CgAnswer<T> => ({ body: hit.body as T, source: { provider: "CoinGecko", endpoint: `GET ${endpoint}`, url, open: openUrl(url), at: hit.at }, ageMs: Date.now() - hit.at });
   const hit = cache.get(url);
   if (hit && Date.now() - hit.at < ttlMs) { count(endpoint, "cached"); return answer(hit); }
   let p = flying.get(url);

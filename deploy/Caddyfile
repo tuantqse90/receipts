@@ -1,0 +1,7 @@
+# Receipts: one container on 127.0.0.1:7714 (deploy/compose.yml). The answer stream is server-sent events: no buffering.
+receipts.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:7714 {
+		flush_interval -1
+	}
+}
