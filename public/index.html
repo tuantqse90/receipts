@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Receipts</title>
+  <meta name="description" content="An on-chain analyst: wallets, transactions, tokens and payments read live, every number with its source.">
+  <script>try { const t = localStorage.getItem("receipts_theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Crect x='15' y='4' width='2' height='6' fill='%234B4860'/%3E%3Crect x='3' y='9' width='26' height='22' rx='7' fill='%234B4860'/%3E%3Crect x='5' y='11' width='22' height='18' rx='5' fill='%2317151F'/%3E%3Crect x='10' y='15' width='3' height='4' rx='0.75' fill='%23E9E6F5'/%3E%3Crect x='19' y='15' width='3' height='4' rx='0.75' fill='%23E9E6F5'/%3E%3Crect x='13' y='24' width='7' height='2' rx='1' fill='%23E9E6F5'/%3E%3Ccircle cx='16' cy='4' r='3' fill='%2314F195'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css?v=ui27">
+  <link rel="stylesheet" href="/wow.css?v=ui27">
+  <link rel="stylesheet" href="/wallet.css?v=ui27">
+  <link rel="stylesheet" href="/skin.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <nav class="rail" aria-label="Main">
+      <a class="logo" href="/" aria-label="Home">
+        <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 4H24A2 2 0 0 1 26 6V17L22.5 22L19.5 18.5L15.5 25L12 21L6 28V6A2 2 0 0 1 8 4Z" fill="var(--brand)"/><rect x="10" y="9" width="12" height="2.2" rx="1.1" fill="#09090A"/><rect x="10" y="13.2" width="7" height="2.2" rx="1.1" fill="#09090A"/></svg>
+      </a>
+      <button class="railbtn" id="toggleSide" type="button" aria-label="Toggle chats"><i data-i="sidebar"></i></button>
+      <button class="railitem active" id="railChat" type="button"><span class="ic"><i data-i="chat"></i></span><span>Chat</span></button>
+      <button class="railitem" id="railTrade" type="button"><span class="ic"><i data-i="swap"></i></span><span>Trade</span></button>
+      <button class="railitem" id="railBots" type="button"><span class="ic"><i data-i="bots"></i></span><span>Agents</span></button>
+      <button class="railitem" id="railWallet" type="button"><span class="ic"><i data-i="wallet"></i></span><span>Wallet</span></button>
+      <button class="railitem" id="railPay" type="button" hidden><span class="ic"><i data-i="coins"></i></span><span>Pay</span></button>
+      <a class="railitem" href="/developer/reference" title="API docs: an agent in 3 calls, every endpoint"><span class="ic"><i data-i="file"></i></span><span>Docs</span></a>
+      <div class="railfoot">
+        <button class="railbtn" id="railAgent" type="button" aria-label="Use from your own agent"><i data-i="bot"></i></button>
+      </div>
+    </nav>
+
+    <aside class="side" id="side">
+      <button class="newchat" id="newChat" type="button"><i data-i="plus"></i>New chat</button>
+      <nav class="sidenav" aria-label="Sections"><button type="button" id="sideTrade"><i data-i="swap"></i>Trade</button><button type="button" id="sideBots"><i data-i="bots"></i>Agents</button><button type="button" id="sideWallet"><i data-i="wallet"></i>Wallet</button><a href="/developer"><i data-i="file"></i>Developers</a></nav>
+      <label class="search"><i data-i="search"></i><input id="chatSearch" placeholder="Search chats" autocomplete="off"></label>
+      <div class="threads" id="threads"></div>
+      <p class="sidenote">Your chats stay in this browser.</p>
+      <div class="sidecard" id="cardPay" hidden><b><i data-i="coins"></i>Pay per ask</b><span id="cardPayText">Free asks, then USDC or ADA, checked on-chain.</span></div>
+      <div class="sidecard"><b><i data-i="activity"></i>Live chain reads</b><span id="cardInfra">Solana on-chain, read live.</span></div>
+    </aside>
+
+    <div class="mainwrap">
+      <header class="topbar">
+        <button class="tb sq menu" id="menuBtn" type="button" aria-label="Chats"><i data-i="sidebar"></i></button>
+        <span class="title" id="title"></span>
+        <div class="threadacts" id="threadActs" hidden>
+          <button class="tb ghost" id="exportBtn" type="button"><i data-i="file"></i><span class="lbl">Export chat</span></button>
+          <button class="tb ghost" id="shareBtn" type="button"><i data-i="a-share"></i><span class="lbl">Share</span></button>
+        </div>
+        <div class="tools">
+          <button class="tb sq trade-m" id="tradeBtnM" type="button" aria-label="Trade"><i data-i="swap"></i></button>
+          <button class="tb search-btn" id="searchBtn" type="button"><i data-i="search"></i><span class="lbl">Search</span><kbd>⌘K</kbd></button>
+          <button class="tb sq" id="tourBtn" type="button" aria-label="Show me around" title="Show me around"><i data-i="help"></i></button>
+          <button class="tb sq" id="themeBtn" type="button" aria-label="Toggle theme"><i data-i="contrast"></i></button>
+          <button class="tb credits" id="credits" type="button"><i data-i="wallet"></i><span id="creditsText"><span class="w-sk w-cr"></span></span></button>
+          <button class="tb signin" id="signInBtn" type="button" hidden><i data-i="user"></i><span class="lbl" id="signInText">Sign in</span></button>
+          <button class="tb primary" id="payBtn" type="button" hidden>Pay</button>
+        </div>
+      </header>
+
+      <main class="stage" id="stage">
+        <section class="home" id="home">
+          <button class="agentpill" id="agentPill" type="button"><i data-i="bot"></i>Ask from your own agent<i data-i="chev-r"></i></button>
+          <h1><span class="mascot" id="mascotHome"></span><span id="headline">Wallets, tokens or payments?</span></h1>
+          <form class="composer big" id="composerHome">
+            <textarea id="qHome" rows="3" placeholder="Ask about a wallet, a token, a transaction or a payment" autocomplete="off"></textarea>
+            <div class="crow">
+              <button type="button" class="ctool" data-fill="What does Solana wallet "><i data-i="wallet"></i>Wallet</button>
+              <button type="button" class="ctool" data-fill="Explain Solana transaction "><i data-i="file"></i>Transaction</button>
+              <button type="button" class="ctool" data-fill="Did Solana transaction "><i data-i="check"></i>Payment</button>
+              <button type="submit" class="send" aria-label="Send"><i data-i="up"></i></button>
+            </div>
+          </form>
+          <div class="cats" id="cats"></div>
+          <div class="sugs" id="sugs"></div>
+        </section>
+
+        <section class="tradev" id="tradev" hidden>
+          <div class="swapcard">
+            <div class="sc-head">
+              <b>Swap</b>
+              <button class="chainbtn" id="chainBtn" type="button"><span class="cdot"></span><span id="chainName">Solana</span><i data-i="chev-d"></i></button>
+              <div class="slip" id="slip"><button type="button" data-bps="50" class="on">0.5%</button><button type="button" data-bps="100">1%</button><button type="button" data-bps="200">2%</button></div>
+            </div>
+            <div class="chainlist" id="chainList" hidden></div>
+            <div class="box">
+              <div class="lbl">You pay</div>
+              <div class="brow"><input id="amtIn" inputmode="decimal" placeholder="0" autocomplete="off"><button class="tokbtn" id="tokInBtn" type="button"></button></div>
+            </div>
+            <button class="flip" id="flipBtn" type="button" aria-label="Switch tokens"><i data-i="flip"></i></button>
+            <div class="box">
+              <div class="lbl">You receive</div>
+              <div class="brow"><div class="out" id="amtOut">0</div><button class="tokbtn" id="tokOutBtn" type="button"></button></div>
+            </div>
+            <div class="details" id="details" hidden></div>
+            <div class="warns" id="warns"></div>
+            <button class="go" id="goBtn" type="button">Connect wallet</button>
+            <ol class="txsteps" id="txSteps"></ol>
+            <p class="fine" id="fine">Your wallet signs every transaction. This app never holds keys or funds.</p>
+          </div>
+        </section>
+
+        <section class="botsv" id="botsv" hidden aria-label="Agents"></section>
+
+        <section class="walletv" id="walletv" hidden aria-label="Wallet"></section>
+
+        <section class="chat" id="chat" hidden>
+          <div class="scroller" id="scroller">
+            <div class="thread" id="thread"></div>
+            <aside class="toc" id="toc" hidden><b>Sections of Research</b><ol id="tocList"></ol></aside>
+          </div>
+          <form class="composer dock" id="composerChat">
+            <textarea id="qChat" rows="1" placeholder="Ask about a wallet, a token, a transaction or a payment" autocomplete="off"></textarea>
+            <button type="submit" class="send" aria-label="Send"><i data-i="up"></i></button>
+          </form>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="sheet" id="pay" hidden>
+    <div class="card" role="dialog" aria-modal="true" aria-labelledby="payTitle">
+      <div class="cardHead"><h2 id="payTitle">Pay to keep asking</h2><button class="x" data-close type="button" aria-label="Close">×</button></div>
+      <p class="muted">Send the amount from any wallet, then paste the transaction. It is checked on-chain and can be used once.</p>
+      <div id="payOptions"></div>
+      <label class="field">Transaction signature or hash<input id="payRef" placeholder="Solana signature or Cardano tx hash" autocomplete="off"></label>
+      <div class="row"><select id="payChain"><option value="solana">Solana</option><option value="cardano">Cardano</option></select><button id="payGo" type="button" class="primary">Verify payment</button></div>
+      <p class="msg" id="payMsg"></p>
+    </div>
+  </div>
+
+  <div class="sheet" id="tokPick" hidden>
+    <div class="card picker" role="dialog" aria-modal="true" aria-labelledby="pickTitle">
+      <div class="cardHead"><h2 id="pickTitle">Select a token</h2><button class="x" data-close type="button" aria-label="Close">×</button></div>
+      <label class="search"><i data-i="search"></i><input id="pickSearch" placeholder="Search a name or paste an address" autocomplete="off"></label>
+      <div class="pick-list" id="pickList"></div>
+    </div>
+  </div>
+
+  <div class="sheet" id="walletPick" hidden>
+    <div class="card" role="dialog" aria-modal="true" aria-labelledby="wpTitle">
+      <div class="cardHead"><h2 id="wpTitle">Choose a wallet</h2><button class="x" data-close type="button" aria-label="Close">×</button></div>
+      <div class="pick-list" id="wpList"></div>
+      <p class="msg" id="wpMsg"></p>
+    </div>
+  </div>
+
+  <div class="sheet" id="account" hidden>
+    <div class="card" role="dialog" aria-modal="true" aria-labelledby="acctTitle">
+      <div class="cardHead"><h2 id="acctTitle">Receipts account</h2><button class="x" data-close type="button" aria-label="Close">×</button></div>
+      <p class="muted" id="acctEmail"></p>
+      <div id="acctWallets"></div>
+      <p class="muted">The same account and EVM wallet as getchord.xyz/ask and the Chord app. Keys are held by Privy; this site never sees them.</p>
+      <p class="msg" id="acctMsg"></p>
+      <div class="row"><button id="signOutBtn" type="button" class="ghost">Sign out</button></div>
+    </div>
+  </div>
+
+  <div class="sheet" id="agent" hidden>
+    <div class="card wide" role="dialog" aria-modal="true" aria-labelledby="agentTitle">
+      <div class="cardHead"><h2 id="agentTitle">Ask from your own agent</h2><button class="x" data-close type="button" aria-label="Close">×</button></div>
+      <p class="muted">One HTTP call, answered as a server-sent event stream. Pay per call with a transaction you already sent: the server reads it on-chain, then answers.</p>
+      <pre id="agentCode"></pre>
+      <p class="muted">Events: <code>status</code> and <code>step</code> for each lookup, then <code>answer</code> with the text, sources and timing. Leftover credits stay on the session returned in <code>X-Session</code>.</p>
+    </div>
+  </div>
+
+  <script src="/app.js?v=ui27" type="module"></script>
+  <script type="module" src="/market.js"></script>
+</body>
+</html>
