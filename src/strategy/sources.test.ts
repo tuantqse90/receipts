@@ -205,9 +205,9 @@ describe("CoinGecko first: new pools, trending, seed", () => {
       ohlcv: async (pool, tf, agg, limit) => { asked.push([pool, tf, agg, limit]); return sourced([{ t: T0, o: 1, h: 1, l: 1, c: 1.5, v: 1 }, { t: T0 + MIN, o: 1, h: 1, l: 1, c: 1.6, v: 1 }]); },
     });
     expect(await seedFromCandles(A, 60, chordBoom, g)).toEqual([{ ts: T0 + MIN, p: 1.5 }, { ts: T0 + 2 * MIN, p: 1.6 }]);
-    expect(asked).toEqual([["PP", "minute", 1, 62]]);
+    expect(asked).toEqual([["PP", "minute", 1, 122]]); // 62 are needed; windows up to 2 h ask for the same 122 so agents share one request
     expect(chordBoom.calls).toEqual([]);
-    expect((await seedFromCandles(A, 2000, chordBoom, g)) && asked[1]).toEqual(["PP", "minute", 5, 402]);
+    expect((await seedFromCandles(A, 2000, chordBoom, g)) && asked[1]).toEqual(["PP", "minute", 5, 1000]);
     const chord = fakeFetch({ "/candles": { candles: [{ t: T0 / 1000, o: 1, h: 2, l: 1, c: 1.2 }] } });
     expect(await seedFromCandles(A, 60, chord, noGecko)).toEqual([{ ts: T0 + MIN, p: 1.2 }]);
   });

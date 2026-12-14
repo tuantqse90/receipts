@@ -12,7 +12,7 @@ import { isPublicHttpsUrl } from "../chord/utils/safeFetchUrl";
 import type { BotEvent, Fill, Position, SourceTrade } from "../bots/types";
 import { duration, money } from "./explain";
 import { parseStrategy, type Filter, type Strategy, type Trigger, type TriggerOf, type Wallets } from "./schema";
-import { buildSnapshot, evaluateFilters, type TokenSnapshot } from "./snapshot";
+import { buildSnapshot, evaluateFilters, poolFilters, type TokenSnapshot } from "./snapshot";
 import {
   checkPrice, ConfluenceWindow, EdgeTrigger, LpEventSource, NewTokenSource, PriceHistory, resolveWallets as resolve, scheduleDue, seedFromCandles, trendingMints,
   type LpSignal, type NewTokenEvent,
@@ -209,6 +209,13 @@ export function createStrategyRunner(deps: StrategyRunnerDeps): StrategyRunner {
     }
     if (s.filters.length) {
       let snap: TokenSnapshot;
+      // the pool's own figures first: most signals stop here, before anything else is read
+      const cheap = poolFilters(s.filters);
+      if (cheap.length && cheap.length < s.filters.length) {
+        try { snap = await snapshot(sig.mint, cheap); } catch (e) { return skip(r, sig, "filter", "snapshot", null, `could not read the token (${errText(e)})`); }
+        const first = evaluateFilters(cheap, snap);
+        if (!first.pass) return skip(r, sig, "filter", first.field, first.value, first.reason);
+      }
       try { snap = await snapshot(sig.mint, s.filters); } catch (e) { return skip(r, sig, "filter", "snapshot", null, `could not read the token (${errText(e)})`); }
       const v = evaluateFilters(s.filters, snap);
       if (!v.pass) return skip(r, sig, "filter", v.field, v.value, v.reason);

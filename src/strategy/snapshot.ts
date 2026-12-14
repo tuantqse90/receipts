@@ -91,6 +91,12 @@ const CHAIN: Record<FilterField, SnapshotSource[]> = {
 const LABEL: Record<SnapshotSource, string> = { cgPool: GECKO, cgInfo: GECKO, cgSmart: GECKO, jupiter: "jupiter", chordToken: "chordToken", chordTraders: "chordTraders" };
 const ERR_NAME = (s: SnapshotSource) => (s.startsWith("cg") ? GECKO : s === "jupiter" ? "Jupiter" : "Chord's tape");
 
+/** The filters the token's pool row answers on its own. That row usually came with the feed that raised the signal, so checking
+ *  these first costs nothing; when one of them says no, the token's info, its smart buyers and Jupiter are never asked. */
+export function poolFilters(filters: Filter[]): Filter[] {
+  return filters.filter((f) => isFieldFilter(f) && CHAIN[f.field][0] === "cgPool");
+}
+
 /** The fields the filters read, and the safety checks asked for (the authorities are CoinGecko's to answer first; verified / flagged are Jupiter's). */
 export function fieldsOf(filters: Filter[]): { fields: Set<FilterField>; safety: boolean; checks: Set<SafetyCheck> } {
   const fields = new Set<FilterField>(), checks = new Set<SafetyCheck>();

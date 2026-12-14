@@ -30,7 +30,7 @@ import { resolveKey } from "./devkeys";
 import { nownodesReady } from "./nownodes";
 import { decodePayment, facilitatorReady, paymentRequiredHeader, settle as settleX402, settlementHeader } from "./x402";
 import { allBots, countOf, fillCountsSince, filledSince } from "./bots/store";
-import { _resetSwr, keepFresh, swr } from "./swr";
+import { _resetSwr, swr } from "./swr";
 import { templatesWithHeadline } from "./strategyRoutes";
 import {
   buildPaymentTx, buildX402Tx, x402RequirementsFor, earningsOf, forSale, listingOf, listings, MarketError, parsePaymentHeader, paymentRequired, publishListing, recordCopy, releasePayment,
@@ -152,8 +152,8 @@ let feedTimer: ReturnType<typeof setInterval> | null = null;
 function ensureFeed() { if (feedTimer) return; seedBacklog(); syncFeed(); feedTimer = setInterval(syncFeed, 20_000); (feedTimer as any).unref?.(); }
 
 // ── smart money right now ─────────────────────────────────────────────────────────────────────────────────────────────
-/** Smart money right now: the last good answer at once, refreshed in the background every minute (30 wallets' trades on Chord). */
-const smartNow = () => swr("smartnow", 60_000, computeSmartNow);
+/** Smart money right now: the last good answer at once, refreshed in the background when it is older than 2 minutes. */
+const smartNow = () => swr("smartnow", 120_000, computeSmartNow);
 /** CoinGecko first (trending tokens whose own top traders are buying again); the wallet tape when CoinGecko has no answer. */
 async function computeSmartNow() {
   try {
@@ -422,10 +422,11 @@ agents.post("/:id/copy/pay-send", async (c) => {
   const b = await c.req.json().catch(() => ({}));
   try { return c.json(await sendPaymentTx(l, String(b.transaction ?? ""))); } catch (e) { return marketFail(c, e); }
 });
-/** On boot: hero stats + today's board rebuilt every 9 s and smart money every minute, so no first visitor waits. */
+/** On boot: hero stats + today's board rebuilt every 9 s, so no first visitor waits. Smart money is read once now and then
+ *  only while somebody looks (stale-while-revalidate, 2 min): around the clock it would spend about 15 CoinGecko calls a minute. */
 export function startAgentsWarm(): void {
   keepWarm();
-  keepFresh("smartnow", 60_000, computeSmartNow);
+  if (process.env.NODE_ENV !== "test") void smartNow().catch(() => {});
 }
 export const _agentsTest = {
   sparkOf, windowPnl, syncFeed, backlog, emit,

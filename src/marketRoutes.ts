@@ -28,7 +28,7 @@ market.get("/trending", async (c) => {
 });
 market.get("/new", async (c) => { try { const r = await newPools(); return c.json({ pools: r.data, source: r.source, at: r.at, attribution: ATTRIBUTION }); } catch (e) { return fail(c, e); } });
 /** Smart money now: the last good answer at once, refreshed in the background (about 17 CoinGecko calls a refresh). */
-export const smartNowCached = () => swr("market:smart", 60_000, () => smartNow());
+export const smartNowCached = () => swr("market:smart", 120_000, () => smartNow());
 market.get("/smart", async (c) => { try { return c.json({ ...(await smartNowCached()), attribution: ATTRIBUTION }); } catch (e) { return fail(c, e); } });
 market.get("/token/:mint", async (c) => {
   const mint = c.req.param("mint");

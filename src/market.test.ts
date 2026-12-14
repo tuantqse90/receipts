@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { resetCg, setCgTransport } from "./coingecko";
-import { ohlcv, parsePools, poolTrades, smartBuyers1h, smartNow, SOL_MINT, strip, tokenInfo, tokenPrices, topPool, topTraders, trendingPools } from "./market";
+import { ohlcv, parsePools, poolTrades, resetMarket, smartBuyers1h, smartNow, SOL_MINT, strip, tokenInfo, tokenPrices, topPool, topTraders, trendingPools } from "./market";
 
 const A = "NV2RYH954cTJ3ckFUpvfqaQXU4ARqqDH3562nFSpump", B = "7jHGjfwer6d7eMjvPuHJdxpRxsQk7TDZ7BxVyHEFpump";
 const POOL_A = "A6KHMiFzn9AM7VKBtVP4fZNY9bCo2jP63R9dphaW1vrq", POOL_A2 = "HNPsPeDXAPN5keviUiJjzpGfATPNZb5PKpxtg1ex6kLp", POOL_B = "HdngvFTYVLFETcmv5ND3G3upH4yNR5r6NLyFUJtYD5mo";
@@ -29,7 +29,7 @@ const serve = (routes: Record<string, unknown>) => setCgTransport(async (url) =>
 }, async () => {});
 
 const env = { key: process.env.COINGECKO_API_KEY, plan: process.env.COINGECKO_PLAN };
-beforeEach(() => { resetCg(); seen = []; process.env.COINGECKO_API_KEY = "k"; process.env.COINGECKO_PLAN = "pro"; });
+beforeEach(() => { resetCg(); resetMarket(); seen = []; process.env.COINGECKO_API_KEY = "k"; process.env.COINGECKO_PLAN = "pro"; });
 afterEach(() => { setCgTransport(null); if (env.key === undefined) delete process.env.COINGECKO_API_KEY; else process.env.COINGECKO_API_KEY = env.key; if (env.plan === undefined) delete process.env.COINGECKO_PLAN; else process.env.COINGECKO_PLAN = env.plan; });
 
 describe("pools", () => {
@@ -128,4 +128,17 @@ test("the strip thins each 7-day line to about 40 points", async () => {
   expect(data[0]!.spark.length).toBeGreaterThan(30);
   expect(data[0]!.spark.length).toBeLessThan(50);
   expect(data[0]!.spark.at(-1)).toBe(167);
+});
+
+test("a pool a feed just named is not asked for again", async () => {
+  resetMarket();
+  serve({ "/trending_pools": { data: [pool(POOL_A, A)], included }, [`/tokens/${B}/pools`]: { data: [pool(POOL_B, B)], included } });
+  await trendingPools("1h");
+  const calls = seen.length;
+  const a = await topPool(A);
+  expect(a.data?.pool).toBe(POOL_A);
+  expect(a.source.endpoint).toBe("GET /onchain/networks/{network}/trending_pools"); // the source stays the request the row came from
+  expect(seen.length).toBe(calls);
+  expect((await topPool(B)).data?.pool).toBe(POOL_B); // a token no feed named is looked up
+  expect(seen.length).toBe(calls + 1);
 });

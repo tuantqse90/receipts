@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { addr } from "../bots/_testkit";
 import { parseStrategy, type Filter } from "./schema";
-import { _resetSnapshots, buildSnapshot, evaluateFilters, type TokenSnapshot } from "./snapshot";
+import { _resetSnapshots, buildSnapshot, evaluateFilters, poolFilters, type TokenSnapshot } from "./snapshot";
 import { fakeFetch, fakeGecko, infoRow, noGecko, poolRow, sourced } from "./_testkit";
 
 const M = addr(501), S1 = addr(511), S2 = addr(512), S3 = addr(513), X1 = addr(521);
@@ -169,5 +169,12 @@ describe("filters fail closed", () => {
       .toMatchObject({ field: "no_mint_authority", value: false, reason: "no mint authority: the mint authority is live (more can be minted)" });
     expect(ev(fs, { liquidityUsd: 31_000, top10Pct: 20, ageMin: 5, safety: { mintAuthorityDisabled: true, freezeAuthorityDisabled: null, verified: null, flagged: null } })).toEqual({ pass: true });
     expect(ev(filters({ field: "priceChange1hPct", op: "<", value: -20 }), { priceChange1hPct: -25 })).toEqual({ pass: true });
+  });
+});
+
+describe("poolFilters", () => {
+  it("keeps the filters the pool row answers alone", () => {
+    const filters: Filter[] = [{ field: "holders", op: ">=", value: 150 }, { field: "liquidityUsd", op: ">=", value: 20000 }, { safety: "no_mint_authority" }, { field: "smartBuyers1h", op: ">=", value: 2 }, { field: "buyers1h", op: ">=", value: 50 }, { field: "organicScore", op: ">=", value: 50 }];
+    expect(poolFilters(filters)).toEqual([{ field: "liquidityUsd", op: ">=", value: 20000 }, { field: "buyers1h", op: ">=", value: 50 }]);
   });
 });

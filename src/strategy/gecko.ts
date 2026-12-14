@@ -44,7 +44,10 @@ export async function geckoCandles(mint: string, tf: Timeframe, limit: number, a
 export async function geckoSeed(mint: string, windowMin: number, api: GeckoApi = geckoApi): Promise<{ ts: number; p: number }[]> {
   const fine = windowMin + 2 <= 1000;
   const step = fine ? 60_000 : 300_000;
-  const cs = await geckoCandles(mint, fine ? "1m" : "5m", fine ? windowMin + 2 : Math.ceil(windowMin / 5) + 2, api);
+  const need = fine ? windowMin + 2 : Math.ceil(windowMin / 5) + 2;
+  // agents with different windows watch the same trending tokens: asking for the same number of candles lets them share one request
+  const ask = need <= 122 ? 122 : need <= 300 ? 300 : 1000;
+  const cs = (await geckoCandles(mint, fine ? "1m" : "5m", ask, api)).slice(-need);
   return cs.map((c) => ({ ts: c.t + step, p: c.c }));
 }
 

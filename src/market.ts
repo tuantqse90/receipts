@@ -56,6 +56,17 @@ export function parsePools(body: any): PoolRow[] {
   }
   return out;
 }
+// A pool row seen in a feed (trending, new pools, a token's pools) is kept a minute per token. The engine asks for a token's
+// pool right after a feed named it (to seed candles, to check filters); the row it wants is the one the feed just gave.
+const SEEN_MS = 60_000;
+const seen = new Map<string, { row: PoolRow; source: CgSource; at: number }>();
+function remember(rows: PoolRow[], source: CgSource): void {
+  if (seen.size > 2000) { const cut = Date.now() - SEEN_MS; for (const [k, v] of seen) if (v.at < cut) seen.delete(k); }
+  for (const row of rows) if (!seen.has(row.mint) || seen.get(row.mint)!.at < source.at) seen.set(row.mint, { row, source, at: source.at });
+}
+/** Tests only. */
+export function resetMarket(): void { seen.clear(); }
+
 /** One row per token (the first = best ranked), money-side tokens dropped. */
 const byToken = (rows: PoolRow[]) => { const seen = new Set<string>(); return rows.filter((r) => !QUOTE_MINTS.has(r.mint) && !seen.has(r.mint) && seen.add(r.mint)); };
 const INCLUDE = "base_token,quote_token,dex";
@@ -63,22 +74,32 @@ const INCLUDE = "base_token,quote_token,dex";
 export type Duration = "5m" | "1h" | "6h" | "24h";
 /** Pools trending on Solana right now, CoinGecko's ranking for the window. */
 export async function trendingPools(duration: Duration = "1h"): Promise<Sourced<PoolRow[]>> {
-  const r = await cgGet("/onchain/networks/{network}/trending_pools", `/onchain/networks/${NET}/trending_pools`, { include: INCLUDE, duration, page: 1 }, 30_000);
-  return { data: byToken(parsePools(r.body)), source: r.source, at: r.source.at };
+  const r = await cgGet("/onchain/networks/{network}/trending_pools", `/onchain/networks/${NET}/trending_pools`, { include: INCLUDE, duration, page: 1 }, 45_000);
+  const rows = byToken(parsePools(r.body));
+  remember(rows, r.source);
+  return { data: rows, source: r.source, at: r.source.at };
 }
 /** The newest pools on Solana (launches and graduations), newest first. */
 export async function newPools(): Promise<Sourced<PoolRow[]>> {
-  const r = await cgGet("/onchain/networks/{network}/new_pools", `/onchain/networks/${NET}/new_pools`, { include: INCLUDE, page: 1 }, 20_000);
-  return { data: parsePools(r.body).filter((p) => !QUOTE_MINTS.has(p.mint)), source: r.source, at: r.source.at };
+  const r = await cgGet("/onchain/networks/{network}/new_pools", `/onchain/networks/${NET}/new_pools`, { include: INCLUDE, page: 1 }, 30_000);
+  const rows = parsePools(r.body).filter((p) => !QUOTE_MINTS.has(p.mint));
+  remember(rows, r.source);
+  return { data: rows, source: r.source, at: r.source.at };
 }
 /** A token's pools where it is the base token, deepest first. */
 export async function tokenPools(mint: string): Promise<Sourced<PoolRow[]>> {
   const r = await cgGet("/onchain/networks/{network}/tokens/{address}/pools", `/onchain/networks/${NET}/tokens/${mint}/pools`, { include: INCLUDE, page: 1 }, 30_000);
   const rows = parsePools(r.body).filter((p) => p.mint === mint).sort((a, b) => (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0));
+  if (rows[0]) seen.set(mint, { row: rows[0], source: r.source, at: r.source.at });
   return { data: rows, source: r.source, at: r.source.at };
 }
-/** The token's deepest pool: where its price, flow and liquidity are read. Null when CoinGecko lists no pool. */
+/**
+ * The token's main pool: where its price, flow and liquidity are read. Null when CoinGecko lists no pool. A row a feed gave
+ * within the last minute is used as it is (the pool the token is trending or launching in); otherwise the deepest pool.
+ */
 export async function topPool(mint: string): Promise<Sourced<PoolRow | null>> {
+  const hit = seen.get(mint);
+  if (hit && Date.now() - hit.at < SEEN_MS) return { data: hit.row, source: hit.source, at: hit.at };
   const r = await tokenPools(mint);
   return { data: r.data[0] ?? null, source: r.source, at: r.at };
 }
@@ -114,7 +135,7 @@ export async function tokenInfo(mint: string): Promise<Sourced<TokenInfo>> {
 export interface Candle { t: number; o: number; h: number; l: number; c: number; v: number }
 /** A pool's candles, oldest first. `tf` minute|hour|day with `aggregate` (minute: 1, 5, 15; hour: 1, 4, 12; day: 1). */
 export async function ohlcv(pool: string, tf: "minute" | "hour" | "day" = "minute", aggregate = 5, limit = 100): Promise<Sourced<Candle[]>> {
-  const r = await cgGet("/onchain/networks/{network}/pools/{pool_address}/ohlcv/{timeframe}", `/onchain/networks/${NET}/pools/${pool}/ohlcv/${tf}`, { aggregate, limit: Math.max(1, Math.min(1000, Math.round(limit))), currency: "usd" }, tf === "minute" ? 30_000 : 5 * 60_000);
+  const r = await cgGet("/onchain/networks/{network}/pools/{pool_address}/ohlcv/{timeframe}", `/onchain/networks/${NET}/pools/${pool}/ohlcv/${tf}`, { aggregate, limit: Math.max(1, Math.min(1000, Math.round(limit))), currency: "usd" }, tf === "minute" ? 60_000 : 5 * 60_000);
   const list: unknown[] = r.body?.data?.attributes?.ohlcv_list ?? [];
   const rows = list.map((x) => (Array.isArray(x) ? { t: Number(x[0]) * 1000, o: Number(x[1]), h: Number(x[2]), l: Number(x[3]), c: Number(x[4]), v: Number(x[5]) } : null))
     .filter((c): c is Candle => !!c && Number.isFinite(c.t) && Number.isFinite(c.c)).sort((a, b) => a.t - b.t);
@@ -124,7 +145,7 @@ export async function ohlcv(pool: string, tf: "minute" | "hour" | "day" = "minut
 export interface PoolTrade { at: number; wallet: string; side: "buy" | "sell"; usd: number | null; priceUsd: number | null; tx: string }
 /** The pool's latest trades (up to 300), newest first. `side` is from the base token's point of view. */
 export async function poolTrades(pool: string, minUsd = 0): Promise<Sourced<PoolTrade[]>> {
-  const r = await cgGet("/onchain/networks/{network}/pools/{pool_address}/trades", `/onchain/networks/${NET}/pools/${pool}/trades`, minUsd > 0 ? { trade_volume_in_usd_greater_than: minUsd } : {}, 20_000);
+  const r = await cgGet("/onchain/networks/{network}/pools/{pool_address}/trades", `/onchain/networks/${NET}/pools/${pool}/trades`, minUsd > 0 ? { trade_volume_in_usd_greater_than: minUsd } : {}, 45_000);
   const rows: PoolTrade[] = [];
   for (const x of Array.isArray(r.body?.data) ? r.body.data : []) {
     const a = x?.attributes, at = ms(a?.block_timestamp);
