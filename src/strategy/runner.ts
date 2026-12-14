@@ -66,7 +66,7 @@ export interface StrategyRunnerDeps {
 }
 
 export const TICK_MS = 30_000;
-export const NEW_TOKEN_POLL_MS = 30_000;
+export const NEW_TOKEN_POLL_MS = 60_000;
 export const LP_POLL_MS = 60_000;
 export const WALLET_REFRESH_MS = 10 * 60_000;
 const TRENDING_TTL = 5 * 60_000;
@@ -213,13 +213,14 @@ export function createStrategyRunner(deps: StrategyRunnerDeps): StrategyRunner {
       const cheap = poolFilters(s.filters);
       if (cheap.length && cheap.length < s.filters.length) {
         try { snap = await snapshot(sig.mint, cheap); } catch (e) { return skip(r, sig, "filter", "snapshot", null, `could not read the token (${errText(e)})`); }
+        sig.symbol ??= snap.symbol; // a skip names the token too
         const first = evaluateFilters(cheap, snap);
         if (!first.pass) return skip(r, sig, "filter", first.field, first.value, first.reason);
       }
       try { snap = await snapshot(sig.mint, s.filters); } catch (e) { return skip(r, sig, "filter", "snapshot", null, `could not read the token (${errText(e)})`); }
+      sig.symbol ??= snap.symbol;
       const v = evaluateFilters(s.filters, snap);
       if (!v.pass) return skip(r, sig, "filter", v.field, v.value, v.reason);
-      sig.symbol ??= snap.symbol;
     }
     if (runs.get(r.id) !== r) return;
     if (a.type === "buy") {

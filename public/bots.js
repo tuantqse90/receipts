@@ -823,7 +823,7 @@ function paintSmart() {
   const src = $("agSmartSrc"); if (src) src.hidden = d?.source !== "CoinGecko";
   if (!d) { el.innerHTML = H.smartErr ? `<div class="ag-pad">${errBox(H.smartErr, "retry-smart")}</div>` : `<div class="ag-skr"><div class="b-skel"></div></div>`.repeat(5); return; }
   const toks = rows(d.tokens).filter((t) => typeof t.mint === "string" && B58.test(t.mint));
-  if (!toks.length) { el.innerHTML = `<div class="ag-none" title="Rechecked every 30 seconds">No smart buys in ${int(d.windowMin ?? 15)}m</div>`; return; }
+  if (!toks.length) { el.innerHTML = `<div class="ag-none" title="Rechecked every 2 minutes">No smart buys in ${int(d.windowMin ?? 15)}m</div>`; return; }
   const fresh = H.smartShown !== d; H.smartShown = d;
   const prev = fresh && H.smartPrev ? new Map(rows(H.smartPrev.tokens).map((t) => [t.mint, t])) : null;
   el.innerHTML = toks.map((t) => smartRow(t, prev ? prev.get(t.mint) ?? null : undefined)).join("") + (H.smartErr ? `<p class="b-warnt ag-pad">${esc(H.smartErr)}</p>` : "");

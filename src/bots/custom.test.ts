@@ -66,4 +66,23 @@ describe("custom agents in the engine", () => {
     E.deleteBot("own-c2", b.id);
     expect(E._strategies().has(b.id)).toBe(false);
   });
+  it("a sale into a drained pool keeps the loss and says so on the receipt", async () => {
+    const b = E.createBot("own-c4", { type: "custom", params: { strategy } });
+    await E._drain();
+    clock += 1_000;
+    E._dispatch(trade("buy", "tx-b4", clock - 400));
+    await E._drain();
+    // the pool is emptied: the whole position now quotes for less than a cent
+    E._setBotDeps({ exec: { now: () => clock, quote: async () => ({ amountOut: 0.0046, priceImpactPct: 99.9794, route: ["Fake"], outSymbol: null, inSymbol: "TOK" }) } });
+    clock += 1_000;
+    E._dispatch(trade("sell", "tx-s4", clock - 300));
+    await E._drain();
+    const d = E.getBot("own-c4", b.id)!;
+    const sell = d.fills.find((f) => f.status === "filled" && f.side === "sell")!;
+    expect(sell.pnlUsd).toBeCloseTo(-9.9954, 4);
+    expect(sell.source.tx).toBe("tx-s4");
+    expect(sell.source.detail).toMatch(/; the pool was almost empty: Jupiter paid under \$0\.01 for the position \(100\.0 % price impact\)$/);
+    expect(d.positions).toEqual([]);
+    E.deleteBot("own-c4", b.id);
+  });
 });

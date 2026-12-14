@@ -208,6 +208,8 @@ Deploy: `deploy/deploy.sh` puts one container behind a Caddy reverse proxy ([`de
 ## Limits
 
 - Paper results are not real results. A paper fill assumes the Jupiter quote would have filled.
+- An open position is marked at the last traded price CoinGecko reports. After a pool is drained that price means nothing.
+  The truth shows at the sale, which is priced by a Jupiter quote: the receipt then says the pool was almost empty.
 - On the live demo, sign-in, auto-trade and paid copies are off: they need Privy and transaction RPC keys.
 - Replays of wallet triggers depend on the Chord API tape. Replays of price triggers use CoinGecko candles and fill at
   the candle close.

@@ -59,6 +59,15 @@ export function publishStats(botId: string): Bot | null {
   return bot;
 }
 
+/** A sale that lost most of its value to price impact says so on its receipt: the pool had been drained. The last traded
+ *  price (what the exit read) means nothing there; Jupiter's quote is what the position could really be sold for. */
+const DRAINED_IMPACT_PCT = 50;
+function drainedNote(q: PaperQuote): string | null {
+  if (q.priceImpactPct == null || q.priceImpactPct < DRAINED_IMPACT_PCT) return null;
+  return `the pool was almost empty: Jupiter paid ${q.amountOut < 0.01 ? "under $0.01" : money(q.amountOut)} for the position (${q.priceImpactPct.toFixed(1)} % price impact)`;
+}
+const withNote = (s: SourceTrade, note: string | null): SourceTrade => (note ? { ...s, detail: s.detail ? `${s.detail}; ${note}` : note } : s);
+
 function record(f: Fill): Fill | null {
   if (!insertFill(f)) return null;
   emit(f.botId, { type: "fill", fill: f });
@@ -98,7 +107,7 @@ export async function copyTrade(botId: string, p: CopyRules, t: SourceTrade, dep
     if (!(q.amountOut >= 0) || !Number.isFinite(q.amountOut)) return skipSell("Jupiter's sell quote was unreadable; the position is kept");
     if (!botRow(botId)) return null; // deleted while quoting
     const pnl = q.amountOut - pos.costUsd;
-    const f = record({ ...base, ts: deps.now(), symbol: symbol ?? q.inSymbol, usd: q.amountOut, tokenAmount: pos.qty, priceUsd: pos.qty > 0 ? q.amountOut / pos.qty : null,
+    const f = record({ ...base, source: withNote(t, drainedNote(q)), ts: deps.now(), symbol: symbol ?? q.inSymbol, usd: q.amountOut, tokenAmount: pos.qty, priceUsd: pos.qty > 0 ? q.amountOut / pos.qty : null,
       status: "filled", reason: null, pnlUsd: pnl, quote: { provider: "Jupiter", route: q.route, priceImpactPct: q.priceImpactPct } });
     if (f) closePosition(botId, t.mint);
     publishStats(botId);
@@ -213,7 +222,7 @@ export async function strategySell(botId: string, mint: string, pct: number, sig
   if (!(q.amountOut >= 0) || !Number.isFinite(q.amountOut)) return skip("Jupiter's sell quote was unreadable; the position is kept");
   if (!botRow(botId)) return skip("the agent was deleted");
   const cost = pos.costUsd * share;
-  const f: Fill = { ...base, ts: deps.now(), symbol: symbol ?? q.inSymbol, usd: q.amountOut, tokenAmount: qty, priceUsd: qty > 0 ? q.amountOut / qty : null,
+  const f: Fill = { ...base, source: withNote(source, drainedNote(q)), ts: deps.now(), symbol: symbol ?? q.inSymbol, usd: q.amountOut, tokenAmount: qty, priceUsd: qty > 0 ? q.amountOut / qty : null,
     status: "filled", reason: null, pnlUsd: q.amountOut - cost, quote: { provider: "Jupiter", route: q.route, priceImpactPct: q.priceImpactPct } };
   if (record(f)) {
     if (share >= 0.999) closePosition(botId, mint);

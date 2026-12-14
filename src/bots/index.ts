@@ -28,7 +28,7 @@ export { LP_SCAN_SORTS, type LpScanOpts, type LpScanSort } from "./lp";
 
 export const MAX_BOTS_PER_OWNER = 5;
 export const MAX_RUNNING = 200;
-export const MARK_MS = 30_000;
+export const MARK_MS = 60_000; // the strategy tick prices held tokens every 30 s already; this one keeps the board's marks fresh
 
 type RunEntry = { id: string; type: BotType; params: CopyRules | AlertRules | LpRules | LpCopyRules | CustomRules; since: number };
 const isLpCopy = (type: BotType, params: unknown): boolean => type === "lp" && (params as LpCopyRules | null)?.mode === "copy";
