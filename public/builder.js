@@ -76,7 +76,7 @@ const BLOCK = { trigger: "Trigger", filters: "Filters", action: "Action", exits:
 const BLOCK_KEY = { trigger: "trigger", filters: "filters", filter: "filters", action: "action", exits: "exits", exit: "exits", limits: "limits", limit: "limits", name: "name" };
 const NUMK = new Set(["usd", "pct", "minUsd", "value", "top", "days", "minWallets", "windowMin", "takeProfitPct", "stopLossPct", "trailingPct", "maxHoldMin", "maxOpenPositions", "maxPerTokenUsd", "dailyBudgetUsd", "cooldownMin", "maxTradesPerDay"]);
 const MAX_LIST = { "trigger.wallets.list": 10, "trigger.pools": 10, "trigger.mints": 10 };
-const MINT_WORDS = ["trending", "held"]; // price.mint keywords: Chord's trending Solana tokens, or the tokens the agent holds
+const MINT_WORDS = ["trending", "held"]; // price.mint keywords: the Solana tokens trending on CoinGecko, or the tokens the agent holds
 const LP_MIN = { exodus: 1000, large_remove: 10000, large_add: 10000 }; // server defaults when minUsd is left out
 const NAME_MAX = 40;
 
@@ -126,7 +126,7 @@ function who(w) {
   return l.length === 1 ? `wallet ${short(l[0])}` : `${l.length} picked wallets`;
 }
 function trigLine(t) {
-  const tok = t.mint === "trending" ? "a token on Chord's trending board" : t.mint === "held" ? "a token the agent holds" : t.mint ? short(t.mint) : "a token (no mint yet)";
+  const tok = t.mint === "trending" ? "a token trending on CoinGecko" : t.mint === "held" ? "a token the agent holds" : t.mint ? short(t.mint) : "a token (no mint yet)";
   switch (t.type) {
     case "wallet_trade": {
       const w = who(t.wallets), verb = t.side === "sell" ? "sells" : t.side === "any" ? "trades" : "buys";
